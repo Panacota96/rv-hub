@@ -1,0 +1,348 @@
+> La version de référence est la version anglaise ([quick-guide.md](quick-guide.md)) ; cette traduction la suit.
+
+# Guide rapide
+
+RV Hub est la porte d'entrée de la suite Rakvor. Il trouve les outils Rakvor installés et contrôle que chacun est
+signé par Rakvor, affiche un résumé en lecture seule d'un dossier d'affaire (scellés, exécutions, constats, prochaines
+étapes), ouvre l'application de bureau d'un outil sur l'affaire et vérifie toute l'affaire : le journal de l'affaire,
+le journal d'audit et les sorties enregistrées de chaque exécution, les horodatages, au besoin à nouveau les scellés,
+et un contrôle croisé qui demande à l'outil de chaque exécution de vérifier aussi ses journaux. Il n'ouvre ni ne
+modifie jamais les scellés, et la seule chose qu'il écrit dans une affaire est sa propre exécution de vérification.
+Comme chaque outil Rakvor, il rapporte des **signaux, pas des verdicts** : une affaire intacte montre que rien de ce
+qui a été enregistré n'a changé, pas que les scellés ou un constat sont vrais. Cette page couvre les six tâches
+courantes. Le guide complet est [usage.fr.md](usage.fr.md), et chaque option est dans [usage-cli.md](usage-cli.md).
+
+```mermaid
+flowchart LR
+    T["1 · tools"] --> L["3 · launch TOOL --case-dir"]
+    C[("Case folder")] --> S["2 · case"]
+    S --> L
+    L --> C
+    C --> V["4 · verify --case-dir"]
+    V --> R[("runs/rv-hub/RUN-ID<br/>logs + reports")]
+    R --> VL["5 · verify-log / verify-case"]
+    R -. "offline run" .-> TS["6 · timestamp"]
+```
+
+## Deux façons de l'utiliser
+
+| Mode | Programme | Quand l'utiliser |
+| --- | --- | --- |
+| Application de bureau (GUI) | `rv-hub-gui.exe` (menu Démarrer : *RV Hub*) | Windows 10/11. Trois onglets : **Outils**, **Dossier** et **Vérifier**. |
+| Ligne de commande (CLI) | `rv-hub.exe` | Scripts et les mêmes tâches : `tools`, `case`, `launch`, `verify`, et les commandes de journaux. |
+
+Les deux utilisent le même moteur. Une vérification depuis l'onglet Vérifier et depuis `rv-hub verify` donne les mêmes
+constats.
+
+## Application de bureau : ce que fait chaque bouton
+
+Chaque action est écrite, avec son heure, dans le journal de session du hub
+(`%LOCALAPPDATA%\Rakvor\RV Hub\logs\<SESSION-ID>\audit.jsonl`). Les options de Vérifier vont aussi dans le journal
+d'audit de l'exécution de vérification elle-même à son démarrage.
+
+| Bouton ou case | Ce qu'il fait | Ce qu'il écrit |
+| --- | --- | --- |
+| **Outils**, **Dossier**, **Vérifier** (onglets) | Passent d'une vue à l'autre. | `ui_tab_selected` |
+| **Actualiser** (onglet Outils) | Cherche à nouveau les outils installés (programmes installés, `%LOCALAPPDATA%\Programs\Rakvor`, le `PATH`, les dossiers ajoutés). | `ui_tools_refreshed`, `ui_tools_listed` |
+| **Rechercher les nouvelles versions (tous les outils Rakvor)** | Demande une fois à github.com la dernière version de chaque outil (simple avertissement, rien n'est téléchargé). | `ui_release_check_changed` |
+| **Lancer** (sur la fiche d'un outil) | Ouvre l'application de bureau de l'outil sur l'affaire ouverte (`--case-dir`) ; RV Triage s'ouvre toujours sans affaire. L'exécutable est d'abord haché et sa signature recontrôlée. | `ui_launch_clicked`, puis `tool_launched` |
+| **Ouvrir**, **Je comprends le risque, ouvrir**, **Annuler** (dialogue de lancement) | Confirment un lancement sans affaire, ou d'un outil non signé par Rakvor (en indiquant le risque), ou l'annulent. | `ui_launch_without_case_confirmed`, `ui_launch_untrusted_confirmed`, `ui_launch_cancelled` |
+| **Parcourir…**, **Ajouter** et **Retirer** (*Dossiers portables*) | Ajoutent un dossier où chercher (par exemple une version décompressée sur une clé USB), ou le retirent. Les dossiers ajoutés sont mémorisés. | `ui_folder_added`, `ui_folder_removed` |
+| **Parcourir…** et **Ouvrir** (onglet Dossier), une affaire **Récents**, ou un dossier déposé sur la fenêtre | Ouvrent un dossier d'affaire (celui qui contient `case.json`). La vue est en lecture seule. | `ui_case_opened` |
+| **Actualiser** et **Fermer** (onglet Dossier) | Relisent l'affaire (aussi quand la fenêtre reprend le focus), ou la ferment. | `ui_case_refreshed`, `ui_case_closed` |
+| **Parcourir…** à côté de **Créer un dossier** (et **Créer un dossier**) | Lance RV HashInv sur un dossier vide : l'outil d'enregistrement crée `case.json` ; RV Hub ne l'écrit jamais. | `ui_create_case_clicked` |
+| **Parcourir…** à côté de **Copies des scellés dans** | Le dossier où sont maintenant les scellés, quand ils ne sont plus à leur chemin enregistré (partagé avec l'onglet Vérifier). | `ui_case_evidence_dir_changed` |
+| **Ouvrir %{tool}** (un par étape suggérée, par exemple **Ouvrir RV Timeline**) | Ouvre l'outil suggéré sur l'affaire. | `ui_launch_clicked`, puis `tool_launched` |
+| **Hacher aussi à nouveau les scellés enregistrés** (onglet Vérifier) | Relit chaque élément enregistré et le compare avec le registre. | `ui_rehash_changed` |
+| **Demander aussi à l'outil de chaque exécution de vérifier ses journaux (outils installés et signés par Rakvor)** | Le contrôle croisé (activé par défaut). | `ui_crosscheck_changed` |
+| **Parcourir…** à côté de **AC de l'horodatage** | Contrôle aussi la chaîne de certificats de la TSA de chaque jeton par rapport à ces racines. | `ui_tsa_ca_changed` |
+| Cases des algorithmes (*2. Algorithmes d'empreinte (1 ou 2)*), langue des rapports, expert, référence | Les réglages de l'exécution de vérification. | `ui_hash_selection_changed`, `ui_language_changed` |
+| **Horodatage qualifié** (case et adresse, *4. Confiance*) et **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Horodater le journal d'audit de l'exécution de vérification (malgré le libellé, qualifié eIDAS seulement avec un prestataire qualifié, voir la tâche 6) ; signer chaque PDF avec votre certificat (son **Mot de passe du certificat** reste en mémoire seulement, jamais journalisé). La fiche de possession se choisit dans la même section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
+| **Lancer la vérification** | Lance la vérification avec les réglages affichés. | `ui_verify_started` (et `ui_start_clicked` dans l'exécution) |
+| **Annuler** | Arrête la vérification. | `ui_cancel_clicked` |
+| **Ouvrir le rapport**, **Ouvrir le dossier de l'exécution** | Ouvrent la page de statistiques ou `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
+| **✕** (à côté d'un avis) | Ferme l'avis. | Rien |
+
+Le sélecteur **Langue de l'interface** (en haut à droite) est enregistré comme `ui_interface_language_changed`.
+
+## Tâche 1 : Lister les outils installés
+
+1. Vérifiez une fois le binaire sur ce PC : `rv-hub self-test` doit afficher `PASS` pour chaque algorithme (code de
+   sortie 0).
+2. Listez les outils ; ajoutez `--add-folder` pour un dossier portable, `--check-signatures` pour le détail de chaque
+   signature, `--check-updates` pour demander à github.com les dernières versions, `--json` pour les scripts :
+
+   ```powershell
+   rv-hub tools
+   ```
+
+3. Lisez le tableau. Sur un poste où trois anciennes versions de Rakvor sont installées (chemins d'installation
+   raccourcis en `%LOCALAPPDATA%`), il affiche :
+
+   ```text
+   TOOL          VERSION  SOURCE                 SIGNATURE        PATH
+   rv-certcheck  0.2.0    registry+PATH          signed (Rakvor)  %LOCALAPPDATA%\Programs\Rakvor\RV CertCheck
+   rv-hashinv    0.3.1    registry+PATH+builtin  signed (Rakvor)  %LOCALAPPDATA%\Programs\Rakvor\RV HashInv
+   rv-pdfauth    0.2.1    registry+PATH+builtin  signed (Rakvor)  %LOCALAPPDATA%\Programs\Rakvor\RV PDFAuth
+   rv-triage     -        builtin                not installed    -
+   rv-imgauth    -        builtin                not installed    -
+   rv-rsmf       -        builtin                not installed    -
+   rv-mailauth   -        builtin                not installed    -
+   rv-avauth     -        builtin                not installed    -
+   rv-timeline   -        builtin                not installed    -
+   rv-report     -        builtin                not installed    -
+
+   3 tool(s) found. Signature check: Authenticode, chain to the Rakvor root.
+   ```
+
+**Ce qu'elle écrit :** seulement le journal de session du hub (`%LOCALAPPDATA%\Rakvor\RV Hub\logs\<SESSION-ID>\`, ou
+`RV_HUB_DATA_DIR`), avec le SHA-256 de chaque exécutable. Aucun dossier d'affaire n'est écrit.
+
+**Comment lire le résultat :** `signed (Rakvor)` signifie une signature Authenticode valide qui remonte à la racine
+Rakvor. Un exécutable non signé (une version de développement) donne une ligne d'avertissement et le code de sortie 0 ;
+un exécutable signé sous une autre racine ou dont la signature ne se vérifie pas donne le code de sortie 3 : n'utilisez
+pas cette copie. Un outil dont `describe` échoue (une ancienne version) est décrit avec la table intégrée, avec une
+ligne qui le dit.
+
+Options de tools :
+
+| Option | Ce qu'elle règle |
+| --- | --- |
+| `--add-folder` | Chercher aussi des outils dans ce dossier et ses sous-dossiers (à répéter pour plusieurs). |
+| `--check-signatures` | Afficher la signature de chaque exécutable (état, constat, raison ou empreinte de la racine). |
+| `--check-updates` | Demander à github.com la dernière version de chaque outil (simple avertissement). |
+| `--json` | Un objet JSON pour les scripts. |
+| `--lang` (`-l`) | Langue du texte affiché : en, es ou fr. |
+| `--actor` (`-a`) | Nom écrit dans le journal de session. |
+
+## Tâche 2 : Lire le résumé d'une affaire
+
+1. Indiquez à `case` le dossier de l'affaire (celui qui contient `case.json`) ; ajoutez `--evidence-dir` quand les
+   copies des scellés ne sont plus à leur chemin enregistré, `--add-folder` pour utiliser les outils d'un dossier
+   portable dans les suggestions :
+
+   ```powershell
+   rv-hub case --case-dir case
+   ```
+
+2. Lisez le résumé. Sur une copie de l'affaire d'exemple (`examples\sample\case`) dans `case` :
+
+   ```text
+   Case SAMPLE-1  jurisdiction: Colombia  created: 2026-10-29T11:00:57.077Z
+     case
+   Evidence items: 5
+   Case log: intact (quick check; `rv-hub verify` verifies the whole case)
+   Findings: high 0, medium 0, low 1, info 6
+
+   Runs:
+     TOOL        RUN ID                   STARTED (UTC)             STATUS     FINDINGS H/M/L/I  TIMESTAMP
+     rv-hashinv  20261029T110057Z-48a8f9  2026-10-29T11:00:57.104Z  completed  0/0/0/0           off
+     rv-pdfauth  20261029T110057Z-221da1  2026-10-29T11:00:57.182Z  completed  0/0/0/1           off
+     rv-imgauth  20261029T110057Z-95dba9  2026-10-29T11:00:57.273Z  completed  0/0/1/2           off
+     rv-rsmf     20261029T110057Z-c0bff8  2026-10-29T11:00:57.396Z  completed  0/0/0/3           off
+
+   Problems: none
+
+   Suggested next steps:
+     - rv-hub launch rv-timeline: Runs of two or more tools are complete and no case timeline has been built yet: RV Timeline puts their events in one timeline.
+   ```
+
+**Ce qu'elle écrit :** rien. Le dossier de l'affaire est lu, jamais modifié.
+
+**Comment lire le résultat :** c'est un résumé, pas une vérification : le contrôle du journal de l'affaire est rapide,
+et les constats sont les décomptes propres des outils. Chaque suggestion dit pourquoi ; elle ne remplace jamais le
+jugement de l'expert. `--json` affiche un objet `rakvor.hub-case/1`. Le code de sortie 1 signifie que le dossier n'a pas
+de `case.json` (le résumé est quand même affiché) ; le code de sortie 2, un dossier qui n'existe pas.
+
+Options de case :
+
+| Option | Ce qu'elle règle |
+| --- | --- |
+| `--case-dir` | Le dossier de l'affaire. Obligatoire. |
+| `--evidence-dir` | Où sont maintenant les copies des scellés (cherchées par nom de fichier). |
+| `--add-folder` | Utiliser aussi les outils de ce dossier pour les suggestions. |
+| `--json` | Un objet `rakvor.hub-case/1`. |
+| `--lang` (`-l`) | Langue du texte affiché et des raisons des suggestions. |
+
+## Tâche 3 : Ouvrir un outil sur l'affaire
+
+1. Choisissez l'outil (parmi les suggestions, ou n'importe quel outil listé) :
+
+   ```powershell
+   rv-hub launch rv-timeline --case-dir case
+   ```
+
+2. L'application de bureau de l'outil s'ouvre avec le dossier de l'affaire déjà rempli, et le hub affiche son
+   identifiant de processus. Un outil non signé par Rakvor (une version de développement) est refusé sauf si vous
+   ajoutez `--yes-untrusted`, qui est enregistré d'abord. Utilisez `--add-folder` pour une copie portable, `--lang` et
+   `--actor` pour les messages et le journal de session.
+
+**Ce qu'elle écrit :** le journal de session (`tool_launched` avec l'outil, la version, le SHA-256 de l'exécutable, la
+signature, l'affaire et le pid). L'outil écrit sa propre exécution dans l'affaire.
+
+**Comment lire le résultat :** le code de sortie 0 signifie que l'outil a démarré. Le code de sortie 1 signifie qu'il
+n'est pas installé ou n'a pas pu démarrer ; le code de sortie 2, un nom d'outil inconnu ou, pour un outil d'analyse,
+un dossier qui n'est pas une affaire ; le code de sortie 3, un outil non signé par Rakvor sans `--yes-untrusted`, ou un
+exécutable modifié depuis qu'il a été listé. RV Triage (collecte) s'ouvre toujours sans l'affaire : il tourne sur la
+machine collectée.
+
+## Tâche 4 : Vérifier une affaire
+
+1. Lancez `verify` sur le dossier de l'affaire :
+
+   ```powershell
+   rv-hub verify --case-dir case --lang es --actor "Ana Ruiz" --no-timestamp
+   ```
+
+2. Lisez le résumé. Sur la même copie, sur un poste où RV HashInv et RV PDFAuth sont installés (on peut donc les
+   interroger ; RV ImgAuth et RV RSMF non) :
+
+   ```text
+   DONE  run 20261201T171519Z-42cc3e
+     items: 5  bytes: 66337  errors: 0  elapsed: 13.6 s
+     findings: high 0, medium 0, low 0, info 6
+     codes: CROSSCHECK_UNAVAILABLE, RUN_LOG_INTACT
+     timestamp: off
+     report: case\runs/rv-hub/20261201T171519Z-42cc3e\reports\statistics.es.html
+     logs:   case\runs/rv-hub/20261201T171519Z-42cc3e\logs
+     case:   SAMPLE-1 (run recorded in the case log) | runs 4 (intact 4, broken 0, outputs changed 0, not in case log 0) | evidence re-hashed 0 (match 0, differ 0, missing 0) | cross-check agree 2, disagree 0, not done 2
+   ```
+
+3. Pour relire les scellés, ajoutez `--rehash` (et `--evidence-dir` là où sont maintenant les copies). Avec une copie
+   de `examples\sample\evidence` dans `copies`, `rv-hub verify --case-dir case --rehash --evidence-dir copies --crosscheck off
+   --no-timestamp` se termine par `evidence re-hashed 5 (match 5, differ 0, missing 0)`.
+
+**Ce qu'elle écrit :** sa propre exécution dans l'affaire, `<case>\runs\rv-hub\<RUN-ID>\` (journaux et rapports, un
+élément par journal d'affaire, exécution et fichier de scellé), et les entrées `run_started` et `run_finished` de
+l'exécution dans `case-log.jsonl`. Rien d'autre ne change dans l'affaire. Quand le journal de l'affaire lui-même échoue
+à la vérification, il n'est jamais prolongé : l'exécution va dans `--out`.
+
+**Comment lire le résultat :** le code de sortie 0 signifie aucun constat de gravité haute : chaque chaîne, lien,
+horodatage et sortie enregistrée contrôlés sont intacts. `CROSSCHECK_UNAVAILABLE` (info) signifie que l'outil d'une
+exécution n'a pas pu être interrogé (pas installé ici) ; une réponse différente de cet outil est le constat haut
+`TOOL_VERIFY_DISAGREES`. Le code de sortie 3 signifie au moins un constat haut (une exécution cassée, une sortie
+modifiée, un scellé qui diffère du registre). Une affaire intacte montre que rien de ce qui a été enregistré n'a changé
+ensuite ; elle ne prouve pas qu'un constat est juste.
+
+Options de verify :
+
+| Option | Ce qu'elle règle |
+| --- | --- |
+| `--case-dir` | Le dossier de l'affaire. Obligatoire. |
+| `--rehash` | Relire aussi chaque fichier de scellé enregistré. |
+| `--evidence-dir` | Où sont maintenant les copies des scellés (cherchées par nom de fichier). |
+| `--evidence` (`-E`) | Seulement ces identifiants de scellés (`E0001,E0002`). |
+| `--crosscheck` | `auto` (par défaut : interroger l'outil de chaque exécution) ou `off`. |
+| `--add-folder` | Chercher aussi dans ce dossier les outils à interroger. |
+| `--tool-exe` | Interroger cet exécutable pour un outil (`rv-pdfauth=D:\portable\rv-pdfauth.exe`). |
+| `--tsa-ca` | Paquet d'AC auquel le certificat de la TSA de chaque jeton doit remonter. |
+| `--hash` (`-H`) | Un ou deux parmi md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 par défaut). |
+| `--lang` (`-l`) | Langue(s) des rapports : en, es, fr (séparées par des virgules) ou all. |
+| `--actor` (`-a`) | Nom de l'expert dans le journal d'audit et les rapports. |
+| `--case` (`-c`) | L'identifiant de l'affaire : s'il est donné, il doit correspondre à `case.json`. |
+| `--jurisdiction` (`-j`) | Enregistrée ; la juridiction propre de l'affaire fixe la fiche de possession. |
+| `--out` (`-o`) | Où va l'exécution seulement quand le journal de l'affaire est cassé (`rakvor-out` par défaut). |
+| `--progress` (`-p`) | bar, jsonl ou none. |
+| `--tsa-url`, `--no-timestamp` | Autorité RFC 3161 pour le journal propre de l'exécution, ou aucune demande (tâche 6). |
+| `--sign-cert`, `--sign-pass-env` | Signer chaque PDF avec votre certificat ; la variable qui contient son mot de passe. |
+
+## Tâche 5 : Vérifier un journal ou un dossier d'affaire
+
+1. Contrôlez le journal d'audit d'une exécution avec `verify-log` (une exécution de vérification de rv-hub, un journal
+   de session du hub, ou l'exécution de n'importe quel outil Rakvor), ou tout le dossier de l'affaire avec
+   `verify-case` :
+
+   ```powershell
+   rv-hub verify-log case\runs\rv-hub\20261201T171519Z-42cc3e\logs
+   rv-hub verify-case case
+   ```
+
+2. Lisez la sortie (après les deux vérifications de la tâche 4) :
+
+   ```text
+   OK  32 entries, chain intact: case\runs\rv-hub\20261201T171519Z-42cc3e\logs\audit.jsonl
+       truncation: the final entry #32 is anchored by the case log (run_finished)
+       outputs: 60 verified of 60 recorded (sha256)
+   OK  case SAMPLE-1: 14 case-log entries, 5 registered items, 6 runs verified: case
+       outputs: 317 verified of 317 recorded by the runs' audit logs
+   ```
+
+3. Ajoutez `--tsa-ca <TSA roots.pem>` à `verify-log` pour contrôler aussi la chaîne de certificats de la TSA, et
+   `--rehash` à `verify-case` pour relire chaque élément enregistré.
+
+**Ce qu'elle écrit :** rien. Les deux commandes lisent seulement.
+
+**Comment lire le résultat :** `OK` (code de sortie 0) signifie qu'aucune entrée n'a été modifiée, supprimée ou
+réordonnée, que le journal atteint toujours l'entrée enregistrée par le journal de l'affaire (la ligne `truncation` dit quelles entrées sont ancrées), et que chaque sortie enregistrée a
+toujours son empreinte. `verify-case` est le même contrôle que dans chaque outil Rakvor ; `verify` (tâche 4) y ajoute
+le rapport, les constats par élément et le contrôle croisé. `BROKEN` (code de sortie 3) liste un problème par ligne.
+Le code de sortie 1 signifie que le journal ou le fichier `--tsa-ca` ne peut pas être lu (`verify-log`), ou que le
+dossier n'est pas un dossier d'affaire (`verify-case`).
+
+## Tâche 6 : Ajouter l'horodatage après un travail hors ligne
+
+1. Hors ligne, vérifiez avec `--no-timestamp` (ou `RV_NO_TIMESTAMP=1`) ; sans cette option, une exécution hors ligne
+   affiche `timestamp: pending`.
+2. Une fois le réseau revenu, horodatez le dossier des journaux de l'exécution :
+
+   ```powershell
+   rv-hub timestamp case\runs\rv-hub\20261201T171540Z-86228c\logs
+   ```
+
+3. Lisez le résultat : `OK  timestamp 2026-12-01T17:15:51Z by http://timestamp.digicert.com covers entry #51`.
+   Utilisez `--tsa-url` pour choisir une autre autorité, et `--actor` pour nommer l'expert dans la nouvelle entrée
+   d'audit.
+4. Lancez `verify-log` sur le même dossier. Il affiche maintenant la ligne d'horodatage et `TSA signature valid` :
+
+   ```text
+   OK  52 entries, chain intact: case\runs\rv-hub\20261201T171540Z-86228c\logs\audit.jsonl
+       timestamp 2026-12-01T17:15:51Z by http://timestamp.digicert.com covers entry #51: TSA signature valid (signer: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US); chain not checked (pass --tsa-ca <CA bundle> to validate it)
+       truncation: entries up to #51 are anchored by the case log (run_finished); 1 entry after it (timestamp_obtained) cannot be proven complete
+       outputs: 126 verified of 127 recorded (sha256), 1 skipped
+       not re-hashed: logs/timestamp-00051.tsr (RFC 3161 token: checked by the timestamp verification)
+   ```
+
+**Ce qu'elle écrit :** `timestamp-<SEQ>.tsr` (le jeton RFC 3161) et `timestamp-<SEQ>.json` dans le dossier des
+journaux, et l'entrée `timestamp_obtained` dans `audit.jsonl`.
+
+**Comment lire le résultat :** le code de sortie 0 signifie que l'horodatage a été obtenu et journalisé. Le code de
+sortie 1 signifie que l'autorité n'a pas pu être jointe ; rien n'a changé, réessayez plus tard. Le code de sortie 3
+signifie que le journal manque ou est cassé ; aucun horodatage n'est ajouté à un journal cassé. L'horodatage prouve
+quand le journal de vérification existait. Il n'est qualifié au sens d'eIDAS que si l'adresse de la TSA est celle
+d'un prestataire de services de confiance qualifié (QTSP) inscrit sur une liste de confiance de l'UE ; l'adresse par
+défaut (DigiCert) n'en est pas un (*to be verified* : à vérifier avec un avocat pour chaque dépôt).
+
+## Autres commandes
+
+| Commande | Ce qu'elle fait |
+| --- | --- |
+| `rv-hub self-test` | Contrôle chaque algorithme d'empreinte avec des valeurs de test publiées. |
+| `rv-hub update-check` | Vous dit si une version plus récente de RV Hub est publiée. Elle prévient seulement : rien n'est téléchargé. `RV_NO_UPDATE_CHECK=1` la désactive. |
+| `rv-hub describe --json` | Affiche la description propre de RV Hub (schéma `rakvor.describe/1`). Elle ne lit ni n'écrit rien. |
+
+## Codes de sortie
+
+| Code | Signification | Renvoyé par |
+| --- | --- | --- |
+| 0 | `tools` : aucune mauvaise signature ; `case` : résumé affiché ; `launch` : l'outil a démarré ; `verify` : aucun constat de gravité haute ; les commandes de journaux : tout ce qui est contrôlé est intact. | toutes les commandes |
+| 1 | Erreur d'exécution : le journal de session ne peut pas être écrit, un outil non installé ou qui n'a pas pu démarrer (`launch`), journal de l'affaire verrouillé, sortie impossible à écrire, un `--tsa-ca` ou certificat de signature illisible, TSA injoignable (`timestamp` seulement), pas un dossier d'affaire (`case`, `verify-case`), un autotest échoué, ou une vérification de version impossible. | toutes les commandes sauf `describe` |
+| 2 | Erreur d'utilisation : option inconnue ou mauvaise valeur, nom d'outil inconnu ou dossier qui n'est pas une affaire (`launch`), un dossier qui n'existe pas (`case`), un dossier qui n'est pas un dossier d'affaire ou `--case` d'une autre affaire (`verify`). | toutes les commandes |
+| 3 | `tools` : un exécutable signé sous une autre racine ou avec une signature qui ne se vérifie pas ; `launch` : refusé (non signé par Rakvor sans `--yes-untrusted`, ou modifié depuis qu'il a été listé) ; `verify` : au moins un constat de gravité haute ; un journal cassé, un contrôle d'affaire échoué, ou (pour `update-check`) une version plus récente. | `tools`, `launch`, `verify`, `verify-log`, `verify-case`, `timestamp`, `update-check` |
+| 130 | Annulé avec Ctrl+C : l'annulation est dans le journal d'audit. | `verify` |
+
+## Où vont les sorties
+
+```mermaid
+flowchart TB
+    D["%LOCALAPPDATA%\Rakvor\RV Hub (or RV_HUB_DATA_DIR)"] --> S["logs/SESSION-ID/<br/>audit.jsonl · audit.log · environment.json"]
+    D --> ST["settings.json<br/>added folders · recent cases · interface language"]
+    C["--case-dir CASE"] --> RUN["runs/rv-hub/&lt;RUN-ID&gt;/"]
+    RUN --> L["logs/<br/>audit.jsonl · audit.log · hashes.csv · environment.json · timestamp-SEQ.tsr/.json"]
+    RUN --> R["reports/<br/>statistics.json/.LANG.html/.LANG.pdf · items/NNNNN-name/"]
+    C --> CJ["case-log.jsonl<br/>run_started · run_finished"]
+```
+
+`tools` et `launch` n'écrivent que le journal de session du hub ; `case` n'écrit rien. `verify` écrit son exécution dans le dossier de
+l'affaire, sous `<CASE>/runs/rv-hub/<RUN-ID>/`, et ne se replie sur `--out` que quand le journal de l'affaire lui-même
+est cassé. Gardez le dossier de l'affaire entier : le dossier des journaux de chaque exécution est la preuve de ce qui a
+été contrôlé.

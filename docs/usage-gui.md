@@ -6,7 +6,8 @@ case folder dropped on the icon, opens that case at start.
 
 One window, three tabs: **Tools** (which Rakvor tools are installed and trustworthy), **Case** (what has been done
 and what is next) and **Verify** (whole-case verification). The interface language (English, Español, Français) is
-chosen top right and changes every label at once; it is independent of the report language.
+chosen top right and changes every label at once; it is independent of the report language. What each button does and what it writes, task by
+task: [quick-guide.md](quick-guide.md).
 
 ```mermaid
 flowchart LR
@@ -24,7 +25,7 @@ flowchart LR
 ![Tools tab](images/hub-tools.png)
 
 One card per tool found in the installed programs, `%LOCALAPPDATA%\Programs\Rakvor`, the `PATH` and the folders you
-add. A known tool (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth, rv-timeline) that is not
+add. A known tool (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report) that is not
 found is shown dimmed as *not installed*. RV Triage's card is labelled *collection — runs on the suspect machine*: its
 Launch opens it with no arguments, never on the open case (it runs on the machine being collected, from removable
 media; register its package with RV HashInv). Each card shows the version, where it was
@@ -42,8 +43,9 @@ found, the install path and the signature badge of the GUI executable:
 asking. RV Triage (collection) always opens without arguments, even with a case open. The executable is hashed and its signature checked again at launch; if it changed since the list was made,
 you are asked again or the launch is refused (refresh the list).
 
-**Add a portable folder** (a text field, plus *Browse…* on Windows) adds e.g. an unzipped release on a USB stick;
-**Refresh** looks again. Added folders are remembered.
+**Portable folders**: a text field, *Browse…* (Windows) and **Add** add e.g. an unzipped release on a USB stick,
+**Remove** takes one out; **Refresh** looks again. Added folders are remembered. **Check for new releases (every
+Rakvor tool)** asks github.com for the latest release of each tool (notify only).
 
 ## Case
 
