@@ -1,0 +1,332 @@
+# Quick guide
+
+RV Hub is the front door of the Rakvor suite. It finds the installed Rakvor tools and checks that each one is signed
+by Rakvor, shows a read-only summary of a case folder (evidence, runs, findings, what to do next), opens a tool's
+desktop app on the case, and verifies the whole case: the case log, every run's audit log and recorded outputs, the
+timestamps, optionally the evidence again, and a cross-check that asks each run's own tool to verify its logs too.
+It never opens or changes the evidence, and the only thing it writes into a case is its own verification run. Like
+every Rakvor tool, it reports **signals, not verdicts**: an intact case shows that nothing recorded was changed, not
+that the evidence or any finding is true. This page covers the six common tasks. The full guide is
+[usage.md](usage.md), and every option is in [usage-cli.md](usage-cli.md).
+
+```mermaid
+flowchart LR
+    T["1 · tools"] --> L["3 · launch TOOL --case-dir"]
+    C[("Case folder")] --> S["2 · case"]
+    S --> L
+    L --> C
+    C --> V["4 · verify --case-dir"]
+    V --> R[("runs/rv-hub/RUN-ID<br/>logs + reports")]
+    R --> VL["5 · verify-log / verify-case"]
+    R -. "offline run" .-> TS["6 · timestamp"]
+```
+
+## Two ways to use it
+
+| Mode | Program | When to use it |
+| --- | --- | --- |
+| Desktop app (GUI) | `rv-hub-gui.exe` (Start menu: *RV Hub*) | Windows 10/11. Three tabs: **Tools**, **Case** and **Verify**. |
+| Command line (CLI) | `rv-hub.exe` | Scripts and the same tasks: `tools`, `case`, `launch`, `verify`, and the log commands. |
+
+Both use the same engine. A verification from the Verify tab and from `rv-hub verify` gives the same findings.
+
+## Desktop app: what each button does
+
+Every action is written, with its time, to the hub's session log
+(`%LOCALAPPDATA%\Rakvor\RV Hub\logs\<SESSION-ID>\audit.jsonl`). The Verify options also go into the verification
+run's own audit log when it starts.
+
+| Button or box | What it does | What it writes |
+| --- | --- | --- |
+| **Tools**, **Case**, **Verify** (tabs) | Switch between the three views. | `ui_tab_selected` |
+| **Refresh** (Tools tab) | Looks for the installed tools again (installed programs, `%LOCALAPPDATA%\Programs\Rakvor`, the `PATH`, the added folders). | `ui_tools_refreshed`, `ui_tools_listed` |
+| **Check for new releases (every Rakvor tool)** | Asks github.com once for the latest release of every tool (notify only, nothing is downloaded). | `ui_release_check_changed` |
+| **Launch** (on a tool's card) | Opens the tool's desktop app on the open case (`--case-dir`); RV Triage always opens without one. The executable is hashed and its signature checked again first. | `ui_launch_clicked`, then `tool_launched` |
+| **Open**, **I understand the risk, open it**, **Cancel** (launch dialog) | Confirm a launch without a case, or of a tool that is not Rakvor-signed (stating the risk), or cancel it. | `ui_launch_without_case_confirmed`, `ui_launch_untrusted_confirmed`, `ui_launch_cancelled` |
+| **Browse…**, **Add** and **Remove** (*Portable folders*) | Add a folder to look in (for example an unzipped release on a USB stick), or remove it. Added folders are remembered. | `ui_folder_added`, `ui_folder_removed` |
+| **Browse…** and **Open** (Case tab), a **Recent** case, or a folder dropped on the window | Open a case folder (the one with `case.json`). The view is read-only. | `ui_case_opened` |
+| **Refresh** and **Close** (Case tab) | Read the case again (also done when the window regains focus), or close it. | `ui_case_refreshed`, `ui_case_closed` |
+| **Browse…** next to **Create case** (and **Create case**) | Starts RV HashInv on an empty folder: the intake tool creates `case.json`; RV Hub never writes it. | `ui_create_case_clicked` |
+| **Browse…** next to **Evidence copies in** | The folder where the evidence is now, when it is no longer at its registered path (shared with the Verify tab). | `ui_case_evidence_dir_changed` |
+| **Open %{tool}** (one per suggested next step, for example **Open RV Timeline**) | Opens the suggested tool on the case. | `ui_launch_clicked`, then `tool_launched` |
+| **Also re-hash the registered evidence files** (Verify tab) | Reads every registered item again and compares it with the registry. | `ui_rehash_changed` |
+| **Ask each run's own tool to verify its logs too (installed, Rakvor-signed tools)** | The cross-check (on by default). | `ui_crosscheck_changed` |
+| **Browse…** next to **TSA CA bundle** | Also checks the TSA certificate chain of every timestamp token against those roots. | `ui_tsa_ca_changed` |
+| Hash algorithm tick boxes (*2. Hash algorithms (choose 1 or 2)*), report language, examiner, case id | The settings of the verification run. | `ui_hash_selection_changed`, `ui_language_changed` |
+| **Trusted timestamp** (tick box and address, *4. Trust*) and **Browse…** next to **Signing certificate (.p12/.pfx)** | Timestamp the verification run's audit log; sign every PDF with your certificate (its **Certificate password** is kept in memory only, never logged). The custody form is chosen in the same section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
+| **Start verification** | Starts the verification with the settings shown. | `ui_verify_started` (and `ui_start_clicked` in the run) |
+| **Cancel** | Stops the verification. | `ui_cancel_clicked` |
+| **Open report**, **Open run folder** | Open the statistics page or `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
+| **✕** (next to a notice) | Dismisses the notice. | Nothing |
+
+The **Interface language** selector (top right) is recorded as `ui_interface_language_changed`.
+
+## Task 1: List the installed tools
+
+1. Check the build once on this PC: `rv-hub self-test` must print `PASS` for every algorithm (exit code 0).
+2. List the tools; add `--add-folder` for a portable folder, `--check-signatures` for the details of every signature,
+   `--check-updates` to ask github.com for the latest releases, `--json` for scripts:
+
+   ```powershell
+   rv-hub tools
+   ```
+
+3. Read the table. On a workstation with three older Rakvor releases installed (install paths shortened to
+   `%LOCALAPPDATA%`), it prints:
+
+   ```text
+   TOOL          VERSION  SOURCE                 SIGNATURE        PATH
+   rv-certcheck  0.2.0    registry+PATH          signed (Rakvor)  %LOCALAPPDATA%\Programs\Rakvor\RV CertCheck
+   rv-hashinv    0.3.1    registry+PATH+builtin  signed (Rakvor)  %LOCALAPPDATA%\Programs\Rakvor\RV HashInv
+   rv-pdfauth    0.2.1    registry+PATH+builtin  signed (Rakvor)  %LOCALAPPDATA%\Programs\Rakvor\RV PDFAuth
+   rv-triage     -        builtin                not installed    -
+   rv-imgauth    -        builtin                not installed    -
+   rv-rsmf       -        builtin                not installed    -
+   rv-mailauth   -        builtin                not installed    -
+   rv-avauth     -        builtin                not installed    -
+   rv-timeline   -        builtin                not installed    -
+   rv-report     -        builtin                not installed    -
+
+   3 tool(s) found. Signature check: Authenticode, chain to the Rakvor root.
+   ```
+
+**What it writes:** only the hub's session log (`%LOCALAPPDATA%\Rakvor\RV Hub\logs\<SESSION-ID>\`, or
+`RV_HUB_DATA_DIR`), with the SHA-256 of every executable. No case folder is written.
+
+**How to read the result:** `signed (Rakvor)` means a valid Authenticode signature chaining to the Rakvor root. An
+unsigned executable (a developer build) gives a warning line and exit code 0; an executable signed under another root
+or whose signature does not verify gives exit code 3: do not use that copy. A tool whose `describe` fails (an old
+release) is described from the built-in table, with a line saying so.
+
+Tools options:
+
+| Option | What it sets |
+| --- | --- |
+| `--add-folder` | Also look for tools in this folder and its subfolders (repeat for several). |
+| `--check-signatures` | Print the signature of every executable (status, finding, reason or root thumbprint). |
+| `--check-updates` | Ask github.com for the latest release of every tool (notify only). |
+| `--json` | One JSON object for scripts. |
+| `--lang` (`-l`) | Language of the printed text: en, es or fr. |
+| `--actor` (`-a`) | Name written in the session log. |
+
+## Task 2: Read the summary of a case
+
+1. Point `case` at the case folder (the one with `case.json`); add `--evidence-dir` when the evidence copies are
+   no longer at their registered path, `--add-folder` to use the tools of a portable folder for the suggestions:
+
+   ```powershell
+   rv-hub case --case-dir case
+   ```
+
+2. Read the summary. On a copy of the sample case (`examples\sample\case`) in `case`:
+
+   ```text
+   Case SAMPLE-1  jurisdiction: Colombia  created: 2026-10-29T11:00:57.077Z
+     case
+   Evidence items: 5
+   Case log: intact (quick check; `rv-hub verify` verifies the whole case)
+   Findings: high 0, medium 0, low 1, info 6
+
+   Runs:
+     TOOL        RUN ID                   STARTED (UTC)             STATUS     FINDINGS H/M/L/I  TIMESTAMP
+     rv-hashinv  20261029T110057Z-48a8f9  2026-10-29T11:00:57.104Z  completed  0/0/0/0           off
+     rv-pdfauth  20261029T110057Z-221da1  2026-10-29T11:00:57.182Z  completed  0/0/0/1           off
+     rv-imgauth  20261029T110057Z-95dba9  2026-10-29T11:00:57.273Z  completed  0/0/1/2           off
+     rv-rsmf     20261029T110057Z-c0bff8  2026-10-29T11:00:57.396Z  completed  0/0/0/3           off
+
+   Problems: none
+
+   Suggested next steps:
+     - rv-hub launch rv-timeline: Runs of two or more tools are complete and no case timeline has been built yet: RV Timeline puts their events in one timeline.
+   ```
+
+**What it writes:** nothing. The case folder is read, never changed.
+
+**How to read the result:** this is a summary, not a verification: the case-log check is quick, and the findings
+are the tools' own counts. Each suggestion says why; it never replaces the examiner's judgement. `--json` prints one
+`rakvor.hub-case/1` object. Exit code 1 means that the folder has no `case.json` (the summary is still printed); exit
+code 2 means a folder that does not exist.
+
+Case options:
+
+| Option | What it sets |
+| --- | --- |
+| `--case-dir` | The case folder. Required. |
+| `--evidence-dir` | Where the evidence copies are now (looked up by file name). |
+| `--add-folder` | Also use the tools of this folder for the suggestions. |
+| `--json` | One `rakvor.hub-case/1` object. |
+| `--lang` (`-l`) | Language of the printed text and of the suggestions' reasons. |
+
+## Task 3: Open a tool on the case
+
+1. Choose the tool (from the suggestions, or any listed tool):
+
+   ```powershell
+   rv-hub launch rv-timeline --case-dir case
+   ```
+
+2. The tool's desktop app opens with the case folder filled in, and the hub prints its process id. A tool that is not
+   Rakvor-signed (a developer build) is refused unless you add `--yes-untrusted`, which is recorded first. Use
+   `--add-folder` for a portable copy, `--lang` and `--actor` for the messages and the session log.
+
+**What it writes:** the session log (`tool_launched` with the tool, version, executable SHA-256, signature, case and
+pid). The tool writes its own run into the case.
+
+**How to read the result:** exit code 0 means that the tool started. Exit code 1 means that it is not installed or
+could not start; exit code 2 an unknown tool name or, for an analysis tool, a folder that is not a case; exit code 3
+a tool that is not Rakvor-signed without `--yes-untrusted`, or an executable that changed since it was listed.
+RV Triage (collection) always opens without the case: it runs on the machine being collected.
+
+## Task 4: Verify a case
+
+1. Run `verify` on the case folder:
+
+   ```powershell
+   rv-hub verify --case-dir case --lang es --actor "Ana Ruiz" --no-timestamp
+   ```
+
+2. Read the summary. On the same copy, on a workstation where RV HashInv and RV PDFAuth are installed (so they can
+   be asked; RV ImgAuth and RV RSMF are not):
+
+   ```text
+   DONE  run 20261201T171519Z-42cc3e
+     items: 5  bytes: 66337  errors: 0  elapsed: 13.6 s
+     findings: high 0, medium 0, low 0, info 6
+     codes: CROSSCHECK_UNAVAILABLE, RUN_LOG_INTACT
+     timestamp: off
+     report: case\runs/rv-hub/20261201T171519Z-42cc3e\reports\statistics.es.html
+     logs:   case\runs/rv-hub/20261201T171519Z-42cc3e\logs
+     case:   SAMPLE-1 (run recorded in the case log) | runs 4 (intact 4, broken 0, outputs changed 0, not in case log 0) | evidence re-hashed 0 (match 0, differ 0, missing 0) | cross-check agree 2, disagree 0, not done 2
+   ```
+
+3. To read the evidence again, add `--rehash` (and `--evidence-dir` where the copies are now). With a copy of
+   `examples\sample\evidence` in `copies`, `rv-hub verify --case-dir case --rehash --evidence-dir copies --crosscheck off
+   --no-timestamp` ends with `evidence re-hashed 5 (match 5, differ 0, missing 0)`.
+
+**What it writes:** its own run inside the case, `<case>\runs\rv-hub\<RUN-ID>\` (logs and reports, one item per case
+log, run and evidence file), and the run's `run_started` and `run_finished` entries in `case-log.jsonl`. Nothing
+else in the case changes. When the case log itself fails verification it is never extended: the run goes to `--out`.
+
+**How to read the result:** exit code 0 means no high-severity finding: every chain, link, timestamp and recorded
+output checked is intact. `CROSSCHECK_UNAVAILABLE` (info) means that a run's own tool could not be asked (not
+installed here); a different answer from that tool is the high finding `TOOL_VERIFY_DISAGREES`. Exit code 3 means at
+least one high finding (a broken run, a changed output, evidence that differs from the registry). An intact case
+shows that nothing recorded was changed after it was recorded; it does not prove that a finding is right.
+
+Verify options:
+
+| Option | What it sets |
+| --- | --- |
+| `--case-dir` | The case folder. Required. |
+| `--rehash` | Also read every registered evidence file again. |
+| `--evidence-dir` | Where the evidence copies are now (looked up by file name). |
+| `--evidence` (`-E`) | Only these evidence ids (`E0001,E0002`). |
+| `--crosscheck` | `auto` (default: ask each run's own tool) or `off`. |
+| `--add-folder` | Also look for the tools to ask in this folder. |
+| `--tool-exe` | Ask this executable for a tool (`rv-pdfauth=D:\portable\rv-pdfauth.exe`). |
+| `--tsa-ca` | CA bundle the TSA certificate of every token must chain to. |
+| `--hash` (`-H`) | One or two of md5, sha1, sha256, sha512, sha3-256, blake3 (default sha256). |
+| `--lang` (`-l`) | Report language(s): en, es, fr (comma-separated) or all. |
+| `--actor` (`-a`) | Examiner name in the audit log and the reports. |
+| `--case` (`-c`) | The case id: when given, it must match `case.json`. |
+| `--jurisdiction` (`-j`) | Recorded; the case's own jurisdiction sets the custody form. |
+| `--out` (`-o`) | Where the run goes only when the case log is broken (default `rakvor-out`). |
+| `--progress` (`-p`) | bar, jsonl or none. |
+| `--tsa-url`, `--no-timestamp` | RFC 3161 authority for the run's own log, or no request (Task 6). |
+| `--sign-cert`, `--sign-pass-env` | Sign every PDF with your certificate; the variable that holds its password. |
+
+## Task 5: Verify a log or a case folder
+
+1. Check one run's audit log with `verify-log` (an rv-hub verification run, a hub session log, or any Rakvor tool's
+   run), or the whole case folder with `verify-case`:
+
+   ```powershell
+   rv-hub verify-log case\runs\rv-hub\20261201T171519Z-42cc3e\logs
+   rv-hub verify-case case
+   ```
+
+2. Read the output (after the two verifications of Task 4):
+
+   ```text
+   OK  32 entries, chain intact: case\runs\rv-hub\20261201T171519Z-42cc3e\logs\audit.jsonl
+       truncation: the final entry #32 is anchored by the case log (run_finished)
+       outputs: 60 verified of 60 recorded (sha256)
+   OK  case SAMPLE-1: 14 case-log entries, 5 registered items, 6 runs verified: case
+       outputs: 317 verified of 317 recorded by the runs' audit logs
+   ```
+
+3. Add `--tsa-ca <TSA roots.pem>` to `verify-log` to check the TSA certificate chain too, and `--rehash` to
+   `verify-case` to read every registered item again.
+
+**What it writes:** nothing. Both commands only read.
+
+**How to read the result:** `OK` (exit code 0) means that no entry was edited, deleted or re-ordered, that the log
+still reaches the entry the case log recorded (the `truncation` line says which entries are anchored), and that every recorded output still has its digest. `verify-case` is the same
+check every Rakvor tool has; `verify` (Task 4) adds the report, the per-item findings and the cross-check. `BROKEN`
+(exit code 3) lists one problem per line. Exit code 1 means that the log or the `--tsa-ca` file cannot be read
+(`verify-log`), or that the folder is not a case folder (`verify-case`).
+
+## Task 6: Add the timestamp after offline work
+
+1. Offline, verify with `--no-timestamp` (or `RV_NO_TIMESTAMP=1`); without it, an offline run shows
+   `timestamp: pending`.
+2. Once the network is back, timestamp the run's log folder:
+
+   ```powershell
+   rv-hub timestamp case\runs\rv-hub\20261201T171540Z-86228c\logs
+   ```
+
+3. Read the result: `OK  timestamp 2026-12-01T17:15:51Z by http://timestamp.digicert.com covers entry #51`. Use
+   `--tsa-url` to choose another authority, and `--actor` to name the examiner in the new audit entry.
+4. Run `verify-log` on the same folder. It now shows the timestamp line and `TSA signature valid`:
+
+   ```text
+   OK  52 entries, chain intact: case\runs\rv-hub\20261201T171540Z-86228c\logs\audit.jsonl
+       timestamp 2026-12-01T17:15:51Z by http://timestamp.digicert.com covers entry #51: TSA signature valid (signer: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US); chain not checked (pass --tsa-ca <CA bundle> to validate it)
+       truncation: entries up to #51 are anchored by the case log (run_finished); 1 entry after it (timestamp_obtained) cannot be proven complete
+       outputs: 126 verified of 127 recorded (sha256), 1 skipped
+       not re-hashed: logs/timestamp-00051.tsr (RFC 3161 token: checked by the timestamp verification)
+   ```
+
+**What it writes:** `timestamp-<SEQ>.tsr` (the RFC 3161 token) and `timestamp-<SEQ>.json` in the log folder, and
+the `timestamp_obtained` entry in `audit.jsonl`.
+
+**How to read the result:** exit code 0 means that the timestamp was obtained and logged. Exit code 1 means that the
+authority could not be reached; nothing changed, so try again later. Exit code 3 means that the log is missing or
+broken; no timestamp is added to a broken log. The timestamp proves when the verification log existed. It is
+eIDAS-qualified only if the TSA address is that of a qualified trust service provider (QTSP) on an EU trusted list;
+the default address (DigiCert) is not one (to be verified with counsel for each filing).
+
+## Other commands
+
+| Command | What it does |
+| --- | --- |
+| `rv-hub self-test` | Checks every hash algorithm against published test values. |
+| `rv-hub update-check` | Tells you whether a newer release of RV Hub is published. It only notifies: nothing is downloaded. `RV_NO_UPDATE_CHECK=1` turns it off. |
+| `rv-hub describe --json` | Prints RV Hub's own description (schema `rakvor.describe/1`). It reads and writes nothing. |
+
+## Exit codes
+
+| Code | Meaning | Returned by |
+| --- | --- | --- |
+| 0 | `tools`: no bad signature; `case`: summary printed; `launch`: the tool started; `verify`: no high-severity finding; the log commands: everything checked is intact. | every command |
+| 1 | Runtime error: the session log cannot be written, a tool not installed or that could not start (`launch`), case log locked, output not writable, a `--tsa-ca` or signing certificate that cannot be read, TSA unreachable (`timestamp` only), not a case folder (`case`, `verify-case`), a failed self-test, or an update check that could not be made. | every command except `describe` |
+| 2 | Usage error: unknown option or bad value, unknown tool name or a folder that is not a case (`launch`), a folder that does not exist (`case`), a folder that is not a case folder or `--case` of another case (`verify`). | every command |
+| 3 | `tools`: an executable signed under another root or with a signature that does not verify; `launch`: refused (not Rakvor-signed without `--yes-untrusted`, or changed since it was listed); `verify`: at least one high-severity finding; a broken log, a failed case check, or (for `update-check`) a newer release. | `tools`, `launch`, `verify`, `verify-log`, `verify-case`, `timestamp`, `update-check` |
+| 130 | Cancelled with Ctrl+C: the cancellation is in the audit log. | `verify` |
+
+## Where the outputs go
+
+```mermaid
+flowchart TB
+    D["%LOCALAPPDATA%\Rakvor\RV Hub (or RV_HUB_DATA_DIR)"] --> S["logs/SESSION-ID/<br/>audit.jsonl · audit.log · environment.json"]
+    D --> ST["settings.json<br/>added folders · recent cases · interface language"]
+    C["--case-dir CASE"] --> RUN["runs/rv-hub/&lt;RUN-ID&gt;/"]
+    RUN --> L["logs/<br/>audit.jsonl · audit.log · hashes.csv · environment.json · timestamp-SEQ.tsr/.json"]
+    RUN --> R["reports/<br/>statistics.json/.LANG.html/.LANG.pdf · items/NNNNN-name/"]
+    C --> CJ["case-log.jsonl<br/>run_started · run_finished"]
+```
+
+`tools` and `launch` write only the hub's session log; `case` writes nothing. `verify` writes its run inside the case folder, under
+`<CASE>/runs/rv-hub/<RUN-ID>/`, and only falls back to `--out` when the case log itself is broken. Keep the case
+folder whole: each run's log folder is the proof of what was checked.

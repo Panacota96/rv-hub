@@ -36,7 +36,7 @@ flowchart TB
 | Rights | Standard user. The installer is per-user (`PrivilegesRequired=lowest`). |
 | Disk | The two executables and the docs (a few MB). A verification run writes about 11 report files per item for one language. |
 | Graphics | None required: the GUI also runs on VMs without a GPU driver (software rendering). |
-| Network | None, except the optional timestamp request of `verify` (see [step 8](#8-offline-and-air-gapped-use)). |
+| Network | None, except the optional timestamp request of `verify` (see [step 8](#8-offline-and-air-gapped-use)) and the optional release checks (next row, and `rv-hub tools --check-updates`). |
 | Release check | Optional, notify only: the desktop app at start-up and `rv-hub update-check` read the public latest-release page on github.com ([Release check](#release-check)); `RV_NO_UPDATE_CHECK=1` turns it off. |
 | The Rakvor tools | Installed separately (their own installers or portable zips), or later by the Rakvor Suite installer ([step 10](#10-the-planned-rakvor-suite-installer)). The hub works without them; it then has nothing to launch and the cross-check is not available. |
 
@@ -216,7 +216,7 @@ Keep the console output as the record of this verification.
 
 Install each tool from its own release, checked the same way (steps 2–4). Each tool's installer puts it in
 `%LOCALAPPDATA%\Programs\Rakvor\<Tool title>\`, where the hub finds it; a portable copy is found once its folder is
-added (*Tools → Add a portable folder*, or `--add-folder`). Then:
+added (*Tools → Portable folders*, or `--add-folder`). Then:
 
 ```powershell
 rv-hub tools --check-signatures
@@ -231,8 +231,9 @@ the hub shows this warning on a tool found under that key. rv-imgauth uses its o
 
 ## 8. Offline and air-gapped use
 
-The hub has no telemetry or licence check, and does not download tools. Its only outbound access is the
-RFC 3161 request of `rv-hub verify` (one HTTP POST of a 32-byte hash, default `http://timestamp.digicert.com`).
+The hub has no telemetry or licence check, and does not download tools. Besides the optional release checks
+([Release check](#release-check), and `rv-hub tools --check-updates`), its only outbound access is the RFC 3161
+request of `rv-hub verify` (one HTTP POST of a 32-byte hash, default `http://timestamp.digicert.com`).
 
 | To disable the timestamp | How |
 | --- | --- |
@@ -241,8 +242,10 @@ RFC 3161 request of `rv-hub verify` (one HTTP POST of a 32-byte hash, default `h
 | GUI | untick *Trusted timestamp* in the Verify tab |
 
 With the timestamp enabled but no network, the run completes with `timestamp_pending`; later
-`rv-hub timestamp <log folder>` adds it. `--tsa-url` selects an internal or qualified TSA. Launching tools,
-`describe` and `verify-log` are local process starts, not network access.
+`rv-hub timestamp <log folder>` adds it. `--tsa-url` selects an internal or qualified TSA. The timestamp is
+eIDAS-qualified only if the TSA address is that of a qualified trust service provider (QTSP) on an EU trusted list;
+the default address (DigiCert) is not one (to be verified with counsel). Launching tools, `describe` and `verify-log`
+are local process starts, not network access.
 
 ## 9. Where things live
 

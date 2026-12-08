@@ -507,7 +507,9 @@ Usage: rv-hub launch [OPTIONS] --case-dir <DIR> <TOOL>
 Arguments:
   <TOOL>
           The tool to open: rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth,
-          rv-timeline or rv-triage (or another rv-* tool found in an added folder). Required.
+          rv-avauth, rv-timeline, rv-report or rv-triage (or another rv-* tool found in an added
+          folder).
+          Required.
           rv-triage (role collection) runs on the machine being collected: it opens with no
           arguments, never on the case (the case folder is recorded as not passed).
           
@@ -588,7 +590,7 @@ Arguments:
   <LOG>
           Path to audit.jsonl, or to the run's log folder that contains it.
           
-          Example: rakvor-out/logs/20261019T101500Z-a1b2c3
+          Example: E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
 
 Options:
       --tsa-ca <PEM>
@@ -635,10 +637,16 @@ CHECKS:
     with the reason. Output: "outputs: N verified of M recorded (algorithms)".
 
 EXAMPLES:
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3/audit.jsonl
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3
-  rv-hub verify-log E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3 --tsa-ca digicert-tsa-roots.pem
+  Verify an rv-hub verify run (its log folder in the case, or the audit.jsonl in it):
+    rv-hub verify-log E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
+    rv-hub verify-log E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs\audit.jsonl
+  Verify a hub session log (tools, case, launch) in the hub's data folder:
+    rv-hub verify-log "%LOCALAPPDATA%\Rakvor\RV Hub\logs\20261019T101500Z-a1b2c3"
+  From the run folder (cd E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3), also check the
+  TSA certificate chain against the TSA's own root certificates:
+    rv-hub verify-log logs --tsa-ca digicert-tsa-roots.pem
+  An intact log prints "OK  <N> entries, chain intact", then the timestamp, truncation and
+  outputs lines; an altered one prints BROKEN and one line per problem (exit code 3).
 
 EXIT CODES:
   0  The chain is intact and agrees with its timestamps and case record (if any), and every
@@ -663,7 +671,8 @@ Options:
           Print help (see a summary with '-h')
 
 EXAMPLES:
-  rv-hub self-test
+  Check this build before casework (one PASS or FAIL line per algorithm):
+    rv-hub self-test
 
 EXIT CODES:
   0  All algorithms give the published answer for the input "abc".
@@ -681,7 +690,7 @@ Arguments:
   <LOG>
           The run's log folder (or its audit.jsonl).
           
-          Example: rakvor-out/logs/20261019T101500Z-a1b2c3
+          Example: E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
 
 Options:
       --tsa-url <URL>
@@ -698,8 +707,13 @@ Options:
           Print help (see a summary with '-h')
 
 EXAMPLES:
-  rv-hub timestamp rakvor-out/logs/20261019T101500Z-a1b2c3
-  rv-hub timestamp rakvor-out/logs/20261019T101500Z-a1b2c3 --tsa-url https://freetsa.org/tsr
+  The verify run was offline (timestamp_pending): add the timestamp once the network is back:
+    rv-hub timestamp E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
+  From the run folder (cd E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3): another RFC
+  3161 authority, or the examiner named in the new audit entry:
+    rv-hub timestamp logs --tsa-url https://freetsa.org/tsr
+    rv-hub timestamp logs --actor "Ana Ruiz"
+  Success prints "OK  timestamp <TIME> by <TSA> covers entry #<N>"; then run verify-log.
 
 EXIT CODES:
   0  Timestamp obtained and logged.
@@ -742,8 +756,13 @@ CHECKS:
     and its digests are compared with the registry (the latest registration of a path).
 
 EXAMPLES:
-  rv-hub verify-case E:\CASE-014
-  rv-hub verify-case E:\CASE-014 --rehash
+  Check the case log, the registry and every run of the case (every Rakvor tool's runs):
+    rv-hub verify-case E:\CASE-014
+  Also read every registered item again and compare it with the registry:
+    rv-hub verify-case E:\CASE-014 --rehash
+  An intact case prints "OK  case <ID>: ..." and an outputs line; a failed check prints
+  BROKEN and one line per problem (exit code 3). For the full verification with a report and
+  the cross-check, use `rv-hub verify --case-dir <CASE>`.
 
 EXIT CODES:
   0  The case folder is intact (warnings, e.g. a run still in progress or an item not
@@ -781,8 +800,10 @@ OFF SWITCH:
   %APPDATA%\Rakvor (RV Hub's setting), turns the check off for every Rakvor tool.
 
 EXAMPLES:
-  rv-hub update-check
-  rv-hub update-check --json
+  Ask whether a newer release of RV Hub is published (one line):
+    rv-hub update-check
+  The same answer as JSON, for scripts:
+    rv-hub update-check --json
 
 EXIT CODES:
   0  This is the latest release, or the check is turned off.
@@ -814,7 +835,8 @@ DESCRIPTION:
   gui_exe, exit_codes. Nothing is read or written; no session log is created.
 
 EXAMPLES:
-  rv-hub describe --json
+  Print the description that RV Hub reads from every tool, for itself:
+    rv-hub describe --json
 
 EXIT CODES:
   0  The description was printed.

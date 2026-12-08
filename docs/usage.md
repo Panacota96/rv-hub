@@ -4,6 +4,7 @@ This is the end-to-end guide for an examiner using RV Hub. It walks through one 
 the case, launching the tools, reading the dashboard, verifying the whole case, and reading the result. Option
 lists are not repeated here:
 
+- the six common tasks in short, every GUI button and the exit codes: [quick-guide.md](quick-guide.md);
 - every command, option, default, example and exit code: [usage-cli.md](usage-cli.md) (generated from `--help`);
 - the desktop app, tab by tab: [usage-gui.md](usage-gui.md);
 - what the hub reads and writes in a case: [case-folder.md](case-folder.md);
@@ -70,8 +71,7 @@ next to the case, not inside it: the hub never adds files to a case outside its 
 either).
 
 A portable copy on a USB stick: `rv-hub tools --add-folder E:\rakvor-portable` (for this call; `verify` takes the
-same option for its cross-check), or *Tools → Add a
-portable folder* in the GUI (remembered).
+same option for its cross-check), or *Tools → Portable folders* in the GUI (remembered).
 
 ### 2.2 Create the case (intake)
 
