@@ -26,6 +26,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   covered). Never for an evidence file, never for a case with fewer than two tools' runs. `schemas/hub-case.schema.json`
   lists every reason key (`mail_not_analysed`, `msg_ambiguous` were missing).
 
+## [0.7.3](https://github.com/Panacota96/rv-hub/compare/v0.7.2...v0.7.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** bump serde_json to 1.0.157 for RUSTSEC-2026-0649/0650 (R-036) ([#66](https://github.com/Panacota96/rv-hub/issues/66)) ([686aeef](https://github.com/Panacota96/rv-hub/commit/686aeef148c45a00e278bc0a2fbfc06d6a739ead))
+* **deps:** bump yanked pin-project-lite 0.2.17 to 0.2.19 (R-034) ([#64](https://github.com/Panacota96/rv-hub/issues/64)) ([784c9f1](https://github.com/Panacota96/rv-hub/commit/784c9f196efebd70ba244a12d89388711575eb82))
+
 ## [0.7.2](https://github.com/Panacota96/rv-hub/compare/v0.7.1...v0.7.2) (2026-11-25)
 
 
