@@ -48,11 +48,19 @@ you are asked again or the launch is refused (refresh the list).
 Rakvor tool)** asks github.com for the latest release of each tool; the check itself downloads nothing (the install and update
 buttons below download only when clicked).
 
-**Install latest** (a tool that is not installed) and **Update to X.Y.Z** (a newer release was found) download the
-release's installer and `SHA256SUMS` from github.com, check the SHA-256 and the Rakvor signature, then open the
-installer for you to follow; the list is refreshed when it ends. **Update RV Hub**, next to the new-release line at
-the top, does the same for the hub and then closes the hub so the installer can replace it. These buttons are hidden
-when the release check is turned off. See [usage.md](usage.md) (2.7) for the checks.
+**Install latest** (a tool that is not installed) and **Update to X.Y.Z** (a newer release was found) first open
+a confirmation dialog: the tool's title and id, the version to install (and the installed one for an update),
+the release page, and what happens next (download `setup.exe` and `SHA256SUMS` from github.com, check the
+SHA-256 and the Rakvor signature, then open the normal installer, where you accept the licence), and what a pass
+does not prove (`SHA256SUMS` comes from the same release, so a compromised GitHub account or signing key passes
+both checks; the signature does not say which tool or version; revocation is not checked). **Install** goes on
+(recorded before anything is downloaded; if it cannot be recorded, nothing starts), **Cancel** or Escape stops
+(recorded too); the list is refreshed
+when the installer ends. **Update RV Hub**, next to the new-release line at the top, asks the same way, then
+closes the hub so the installer can replace it. On a dimmed *not installed* card the install control stays at
+full strength: **Install latest**; disabled with *Checking the latest release…* while the check runs; the reason
+and **Retry** when the check failed; or a note that installing from the hub is off (tick *Check for new
+releases* to turn it back on). See [usage.md](usage.md) (2.7) for the checks.
 
 ## Case
 
@@ -112,7 +120,7 @@ verification run's own audit log, as in every Rakvor tool.
 | Change a Verify option | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Start / cancel a verification | `ui_verify_started` (+ `ui_start_clicked` in the run), `ui_cancel_clicked` |
 | Open the report / the run folder | `ui_report_opened`, `ui_run_folder_opened` |
-| Install or update a tool, update the hub | `ui_install_clicked`, then the core's `install_*` steps (URL, size, SHA-256, checksum match, signature, pid, exit code, cleanup); `install_handed_over`, `hub_closing_for_update`; `install_left_running` when the window closes during a tool's installer |
+| Install or update a tool, update the hub | `ui_install_clicked` (the dialog opens), `ui_install_confirmed` or `ui_install_cancelled`, `ui_release_check_retried` (**Retry**), then the core's `install_*` steps (URL, size, SHA-256, checksum match, signature, pid, exit code, cleanup); `install_handed_over`, `hub_closing_for_update`; `install_left_running` when the window closes during a tool's installer |
 
 ## Settings
 

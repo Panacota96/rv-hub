@@ -538,7 +538,22 @@
     "install_stopped": "%{tool} %{version} no instalado: %{reason}",
     "install_hub_busy": "No mientras se ejecuta una verificación: actualizar cierra RV Hub, lo que detendría la verificación. Espere a que termine.",
     "install_hub_close_later": "El instalador de RV Hub está abierto. Hay una verificación en curso, así que RV Hub sigue abierto: ciérrelo cuando la verificación termine, para que el instalador pueda reemplazarlo.",
-    "checking_releases": "Buscando versiones nuevas…"
+    "checking_releases": "Buscando versiones nuevas…",
+    "install_checking": "Comprobando la última versión…",
+    "install_check_failed": "No se pudo comprobar la última versión: %{reason}",
+    "install_retry": "Reintentar",
+    "install_off": "La instalación desde el hub está desactivada (la comprobación de versiones está desactivada). Marque «Buscar versiones nuevas (todas las herramientas Rakvor)» encima de las tarjetas para volver a activarla.",
+    "install_confirm_title": "¿Instalar desde la versión de Rakvor?",
+    "install_confirm_tool": "Herramienta: %{title} (%{tool})",
+    "install_confirm_version": "Versión a instalar: %{version}",
+    "install_confirm_installed": "Instalada ahora: %{installed}",
+    "install_confirm_source": "Origen (página de la versión):",
+    "install_confirm_steps": "RV Hub descarga de github.com el setup.exe y el SHA256SUMS de la versión, comprueba el SHA-256 del instalador con SHA256SUMS y su firma con la raíz de Rakvor, y luego abre el instalador normal, donde usted mismo acepta la licencia. Si una comprobación falla, no se instala nada.",
+    "install_confirm_limits": "Un resultado correcto muestra que el instalador es el archivo listado en el SHA256SUMS de esa versión y que Rakvor lo firmó, no qué herramienta ni qué versión contiene. No prueba que la versión sea sana: SHA256SUMS viene de la misma versión, así que quien controle la cuenta de GitHub o la clave de firma pasa las dos comprobaciones; la revocación no se comprueba. Detalles: guía de uso, sección 2.7.",
+    "install_confirm_hub": "RV Hub se cierra después de iniciar su propio instalador, para que el instalador pueda reemplazarlo.",
+    "install_confirm_recorded": "Instalar se escribe en el registro de la sesión antes de descargar nada (si no se puede escribir, no se inicia nada); Cancelar también se registra.",
+    "install_confirm_go": "Instalar",
+    "installing_other": "Hay otra instalación en curso: espere a que termine."
   },
   "suggest": {
     "title": "Próximos pasos sugeridos",

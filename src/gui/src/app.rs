@@ -3,7 +3,8 @@
 //! time (texts from i18n "ui").
 
 use crate::state::{
-    Badge, CaseModel, HubState, LaunchEnv, LaunchTarget, Phase, Tab, Tone, ToolCard,
+    Badge, CaseModel, HubState, InstallButton, LaunchEnv, LaunchTarget, Phase, ReleaseCheck, Tab,
+    Tone, ToolCard, install_control,
 };
 use eframe::egui;
 use rv_hub_core::launch::{DetachedSpawner, Spawner};
@@ -83,6 +84,9 @@ pub struct HubApp {
     tsa_ca_entry: String,
     /// The latest release of every tool, once the start-up (or Refresh) check finished (rv_hub_core::releases).
     latest: Option<rv_hub_core::releases::Latest>,
+    /// The same check as it stands (running, off, finished), read once per frame of the Tools tab: it decides
+    /// each card's install control ([`install_control`]).
+    release_check: ReleaseCheck,
     /// The release-check setting could not be saved.
     release_error: Option<String>,
     /// The release check is turned off (read once per frame): no install or update button.
@@ -155,6 +159,7 @@ impl HubApp {
             verify_evidence_entry,
             tsa_ca_entry,
             latest: None,
+            release_check: None,
             release_error: None,
             release_off: rv_hub_core::update::disabled(),
             installing: None,
@@ -261,6 +266,7 @@ impl HubApp {
 
     /// Starts the install or update of `tool` at `version` on a worker thread: download, SHA256SUMS, Rakvor
     /// signature, then the interactive installer (rv_hub_core::install). Each step is sent back for the session log.
+    /// Called only from the install confirmation dialog, after `ui_install_confirmed` was written.
     fn start_install(&mut self, ctx: &egui::Context, tool: String, version: String) {
         if self.installing.is_some() || self.release_off {
             return;
@@ -273,10 +279,6 @@ impl HubApp {
         if tool == rv_hub_core::TOOL_NAME && self.state.hub_update_blocked().is_some() {
             return;
         }
-        self.state.audit(
-            "ui_install_clicked",
-            serde_json::json!({"tool": tool, "version": version}),
-        );
         let (tx, rx) = channel();
         self.install_rx = Some(rx);
         self.installing = Some((tool.clone(), version.clone()));
@@ -477,8 +479,8 @@ impl HubApp {
     }
 
     /// The start-up release check (rv_hub_core::update): a line with the release page when a newer release is
-    /// published, and the **Update RV Hub** button (download, checks, installer, then the hub closes); nothing
-    /// while it runs, when it is turned off or when it could not be made.
+    /// published, and the **Update RV Hub** button (asked first; then download, checks, installer, and the hub
+    /// closes); nothing while it runs, when it is turned off or when it could not be made.
     fn update_banner(&mut self, ui: &mut egui::Ui) {
         use rv_hub_core::update;
         let mut update_to = None;
@@ -487,8 +489,14 @@ impl HubApp {
                 .ctx()
                 .request_repaint_after(std::time::Duration::from_millis(500)),
             Some(Some(c)) => {
-                if let (Some(text), update::Check::Available { url, latest, .. }) =
-                    (update::banner(&c, "RV Hub", &self.state.ui_lang), &c)
+                if let (
+                    Some(text),
+                    update::Check::Available {
+                        url,
+                        latest,
+                        current,
+                    },
+                ) = (update::banner(&c, "RV Hub", &self.state.ui_lang), &c)
                 {
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
@@ -506,16 +514,21 @@ impl HubApp {
                                 .on_disabled_hover_text(hover)
                                 .clicked()
                         {
-                            update_to = Some(latest.clone());
+                            update_to = Some((latest.clone(), current.clone()));
                         }
                     });
                 }
             }
             None => {}
         }
-        if let Some(v) = update_to {
-            let ctx = ui.ctx().clone();
-            self.start_install(&ctx, rv_hub_core::TOOL_NAME.to_string(), v);
+        if let Some((v, current)) = update_to {
+            self.state.request_install(
+                rv_hub_core::TOOL_NAME,
+                "RV Hub",
+                &v,
+                Some(&current),
+                "banner",
+            );
         }
     }
 
@@ -700,8 +713,9 @@ impl HubApp {
         };
         ui.add_space(6.0);
         let cards = self.state.cards.clone();
-        self.latest = match rv_hub_core::releases::all_result() {
-            Some(Some(Some(l))) => Some(l),
+        self.release_check = rv_hub_core::releases::all_result();
+        self.latest = match &self.release_check {
+            Some(Some(Some(l))) => Some(l.clone()),
             _ => None,
         };
         let per_row = if ui.available_width() > 900.0 { 2 } else { 1 };
@@ -750,31 +764,12 @@ impl HubApp {
         ui.hyperlink_to(self.state.tr("release_page"), page);
     }
 
-    /// The version the card's install or update button installs: the latest release when the tool is not
-    /// installed, or when the release check found a newer one. None when the check is off, still running or
-    /// failed, or when the tool is up to date.
-    fn install_target(&self, c: &ToolCard) -> Option<String> {
-        if self.release_off {
-            return None;
-        }
-        let latest = self.latest.as_ref()?;
-        let Ok(l) = latest.get(&c.tool)? else {
-            return None;
-        };
-        if !c.installed {
-            return Some(l.clone());
-        }
-        match rv_hub_core::releases::status(&c.tool, c.version.as_deref(), latest) {
-            Some(rv_hub_core::update::Check::Available { latest, .. }) => Some(latest),
-            _ => None,
-        }
-    }
-
     fn tool_card(&mut self, ui: &mut egui::Ui, c: &ToolCard) {
         let tr = |k: &str| self.state.tr(k);
         let mut launch = false;
         let mut install = None;
-        let target = self.install_target(c);
+        let mut retry = false;
+        let button = install_control(c, self.release_off, &self.release_check);
         ui.scope(|ui| {
             if !c.installed {
                 ui.multiply_opacity(0.45);
@@ -851,7 +846,7 @@ impl HubApp {
                 )
                 .fill(fill)
                 .min_size(egui::vec2(96.0, 26.0));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(c.can_launch(), b)
                         .on_hover_text(tip)
@@ -859,21 +854,54 @@ impl HubApp {
                     {
                         launch = true;
                     }
-                    if let Some(v) = &target {
-                        let install_label = if c.installed {
-                            self.state.trf("install_update", &[("latest", v.as_str())])
-                        } else {
-                            tr("install_latest")
-                        };
-                        let ib = egui::Button::new(egui::RichText::new(install_label).strong());
-                        if ui
-                            .add_enabled(self.installing.is_none(), ib)
-                            .on_hover_text(tr("install_help"))
-                            .clicked()
-                        {
-                            install = Some(v.clone());
+                    // The install control is drawn at full opacity on a dimmed (not installed) card, so that it
+                    // is plainly clickable.
+                    ui.scope(|ui| {
+                        ui.set_opacity(1.0);
+                        match &button {
+                            InstallButton::Hidden => {}
+                            InstallButton::Available(v) => {
+                                let install_label = if c.installed {
+                                    self.state.trf("install_update", &[("latest", v.as_str())])
+                                } else {
+                                    tr("install_latest")
+                                };
+                                let ib =
+                                    egui::Button::new(egui::RichText::new(install_label).strong())
+                                        .fill(BLUE)
+                                        .min_size(egui::vec2(96.0, 26.0));
+                                if ui
+                                    .add_enabled(self.installing.is_none(), ib)
+                                    .on_hover_text(tr("install_help"))
+                                    .clicked()
+                                {
+                                    install = Some(v.clone());
+                                }
+                            }
+                            InstallButton::Checking => {
+                                ui.add_enabled(false, egui::Button::new(tr("install_latest")));
+                                ui.spinner();
+                                ui.weak(tr("install_checking"));
+                                ui.ctx()
+                                    .request_repaint_after(std::time::Duration::from_millis(500));
+                            }
+                            InstallButton::Failed(reason) => {
+                                ui.colored_label(
+                                    AMBER,
+                                    self.state.trf(
+                                        "install_check_failed",
+                                        &[("reason", reason.as_str())],
+                                    ),
+                                );
+                                if ui.button(tr("install_retry")).clicked() {
+                                    retry = true;
+                                }
+                            }
+                            InstallButton::Off => {
+                                ui.weak(tr("install_off"));
+                            }
                         }
-                    }
+                    });
                 });
             });
         });
@@ -881,8 +909,16 @@ impl HubApp {
             self.launch_tool(i, "tools");
         }
         if let Some(v) = install {
-            let ctx = ui.ctx().clone();
-            self.start_install(&ctx, c.tool.clone(), v);
+            let installed = c.version.as_deref().filter(|_| c.installed);
+            self.state
+                .request_install(&c.tool, &c.title, &v, installed, "tools");
+        }
+        if retry {
+            self.state.audit(
+                "ui_release_check_retried",
+                serde_json::json!({"tool": c.tool}),
+            );
+            rv_hub_core::releases::start_all();
         }
     }
 
@@ -1022,6 +1058,114 @@ impl HubApp {
             self.sync_entries();
         } else if cancel {
             self.state.cancel_pending();
+        }
+    }
+
+    /// The install confirmation (R-044): what will be installed, from which release page and how. Only
+    /// **Install** starts it; **Cancel**, Escape or a click outside closes it. The confirmation is written before
+    /// anything is downloaded (not written: nothing starts); the cancel is audited too (a failed write only shows a
+    /// notice, since nothing starts either way).
+    fn install_dialog(&mut self, ctx: &egui::Context) {
+        let Some(p) = self.state.pending_install.clone() else {
+            return;
+        };
+        let blocked = self.install_blocked(&p);
+        let mut go = false;
+        let mut cancel = false;
+        let resp = egui::Modal::new(egui::Id::unique("confirm-install")).show(ctx, |ui| {
+            ui.set_max_width(560.0);
+            ui.label(
+                egui::RichText::new(self.state.tr("install_confirm_title"))
+                    .strong()
+                    .size(17.0)
+                    .color(CYAN),
+            );
+            ui.add_space(6.0);
+            ui.label(self.state.trf(
+                "install_confirm_tool",
+                &[("title", &p.title), ("tool", &p.tool)],
+            ));
+            ui.label(
+                egui::RichText::new(
+                    self.state
+                        .trf("install_confirm_version", &[("version", &p.version)]),
+                )
+                .strong(),
+            );
+            if let Some(i) = &p.installed {
+                ui.label(
+                    self.state
+                        .trf("install_confirm_installed", &[("installed", i)]),
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(self.state.tr("install_confirm_source"));
+                ui.hyperlink_to(p.page.as_str(), p.page.as_str());
+            });
+            ui.add_space(4.0);
+            ui.label(self.state.tr("install_confirm_steps"));
+            // What a pass does not prove (signals, not verdicts): the same limits as usage.md 2.7.
+            ui.colored_label(GREY, self.state.tr("install_confirm_limits"));
+            if p.is_hub() {
+                ui.colored_label(AMBER, self.state.tr("install_confirm_hub"));
+            }
+            if let Some(k) = blocked {
+                ui.colored_label(AMBER, self.state.tr(k));
+            }
+            ui.weak(self.state.tr("install_confirm_recorded"));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        blocked.is_none(),
+                        egui::Button::new(
+                            egui::RichText::new(self.state.tr("install_confirm_go")).strong(),
+                        )
+                        .fill(BLUE),
+                    )
+                    .clicked()
+                {
+                    go = true;
+                }
+                if ui.button(self.state.tr("cancel")).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+        if resp.should_close() && !go {
+            cancel = true;
+        }
+        self.finish_install_dialog(ctx, go, cancel);
+    }
+
+    /// Why the pending install cannot start now (an i18n key), or None: one install at a time, not with the
+    /// release check turned off, and RV Hub not while it cannot close (hub_update_blocked).
+    fn install_blocked(&self, p: &crate::state::PendingInstall) -> Option<&'static str> {
+        if self.release_off {
+            Some("install_off")
+        } else if self.installing.is_some() {
+            Some("installing_other")
+        } else if p.is_hub() {
+            self.state.hub_update_blocked()
+        } else {
+            None
+        }
+    }
+
+    /// The dialog's answer: **Install** records the confirmation and starts the install (nothing starts when it
+    /// could not be recorded or the install is blocked); **Cancel** records the cancel and starts nothing.
+    fn finish_install_dialog(&mut self, ctx: &egui::Context, go: bool, cancel: bool) {
+        if go {
+            if let Some(p) = &self.state.pending_install
+                && self.install_blocked(p).is_some()
+            {
+                return;
+            }
+            if let Some((tool, version)) = self.state.confirm_install() {
+                self.start_install(ctx, tool, version);
+            }
+        } else if cancel {
+            self.state.cancel_install();
         }
     }
 
@@ -1838,6 +1982,7 @@ impl HubApp {
                 });
         });
         self.confirm_dialog(&ctx);
+        self.install_dialog(&ctx);
     }
 }
 
@@ -1938,6 +2083,64 @@ mod tests {
         let n = a.state.verify.ui_actions.len();
         a.commit_entries();
         assert_eq!(a.state.verify.ui_actions.len(), n);
+    }
+
+    #[test]
+    fn cancelling_the_install_dialog_never_starts_an_install() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        let ctx = egui::Context::default();
+        a.state
+            .request_install("rv-timeline", "RV Timeline", "0.3.0", None, "tools");
+        a.finish_install_dialog(&ctx, false, true);
+        assert!(a.installing.is_none() && a.install_rx.is_none());
+        assert!(a.state.pending_install.is_none());
+        assert_eq!(
+            a.state.audited_actions().last(),
+            Some(&"ui_install_cancelled")
+        );
+        // Install clicked after the dialog was closed: nothing is pending, nothing starts.
+        a.finish_install_dialog(&ctx, true, false);
+        assert!(a.installing.is_none() && a.install_rx.is_none());
+        // A frame with the dialog open and no answer starts nothing either.
+        a.finish_install_dialog(&ctx, false, false);
+        assert!(a.installing.is_none());
+    }
+
+    #[test]
+    fn install_is_not_started_when_the_confirmation_cannot_be_logged() {
+        let mut state = HubState::new(vec![], "Examiner Test");
+        state.apply_discovery(vec![]);
+        let mut a = HubApp::from_parts(
+            state,
+            Box::new(StaticVerifier::always(SignatureStatus::Unsigned)),
+            Box::new(DetachedSpawner),
+        );
+        let ctx = egui::Context::default();
+        a.state
+            .request_install("rv-timeline", "RV Timeline", "0.3.0", None, "tools");
+        a.release_off = false;
+        a.finish_install_dialog(&ctx, true, false);
+        assert!(a.installing.is_none() && a.install_rx.is_none());
+        assert!(!a.state.audited_actions().contains(&"ui_install_confirmed"));
+    }
+
+    #[test]
+    fn a_blocked_install_keeps_the_dialog_and_starts_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        let ctx = egui::Context::default();
+        a.state
+            .request_install("rv-timeline", "RV Timeline", "0.3.0", None, "tools");
+        // Off switch, or another install running: Install does nothing and records no confirmation.
+        a.release_off = true;
+        a.finish_install_dialog(&ctx, true, false);
+        a.release_off = false;
+        a.installing = Some(("rv-avauth".into(), "0.2.0".into()));
+        a.finish_install_dialog(&ctx, true, false);
+        assert!(a.install_rx.is_none());
+        assert!(a.state.pending_install.is_some());
+        assert!(!a.state.audited_actions().contains(&"ui_install_confirmed"));
     }
 
     #[test]
