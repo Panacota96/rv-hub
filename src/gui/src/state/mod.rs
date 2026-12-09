@@ -891,6 +891,7 @@ pub const UI_KEYS: &[&str] = &[
     "install_confirm_installed",
     "install_confirm_source",
     "install_confirm_steps",
+    "install_confirm_limits",
     "install_confirm_hub",
     "install_confirm_recorded",
     "install_confirm_go",

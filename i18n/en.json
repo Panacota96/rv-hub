@@ -549,8 +549,9 @@
     "install_confirm_installed": "Installed now: %{installed}",
     "install_confirm_source": "Source (release page):",
     "install_confirm_steps": "RV Hub downloads the release's setup.exe and SHA256SUMS from github.com, checks the installer's SHA-256 against SHA256SUMS and its signature against the Rakvor root, then opens the normal installer, where you accept the licence yourself. If a check fails, nothing is installed.",
+    "install_confirm_limits": "A pass shows that the installer is the file listed in that release's SHA256SUMS and that Rakvor signed it, not which tool or version it holds. It does not prove that the release is sound: SHA256SUMS comes from the same release, so whoever controls the GitHub account or the signing key passes both checks; revocation is not checked. Details: usage guide, section 2.7.",
     "install_confirm_hub": "RV Hub closes after it starts its own installer, so that the installer can replace it.",
-    "install_confirm_recorded": "Your answer is written to the session log before anything is downloaded.",
+    "install_confirm_recorded": "Install is written to the session log before anything is downloaded (if it cannot be written, nothing starts); Cancel is recorded too.",
     "install_confirm_go": "Install",
     "installing_other": "Another install is running: wait until it has finished."
   },

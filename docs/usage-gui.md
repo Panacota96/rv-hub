@@ -51,8 +51,11 @@ buttons below download only when clicked).
 **Install latest** (a tool that is not installed) and **Update to X.Y.Z** (a newer release was found) first open
 a confirmation dialog: the tool's title and id, the version to install (and the installed one for an update),
 the release page, and what happens next (download `setup.exe` and `SHA256SUMS` from github.com, check the
-SHA-256 and the Rakvor signature, then open the normal installer, where you accept the licence). **Install**
-goes on, **Cancel** or Escape stops (both are recorded before anything is downloaded); the list is refreshed
+SHA-256 and the Rakvor signature, then open the normal installer, where you accept the licence), and what a pass
+does not prove (`SHA256SUMS` comes from the same release, so a compromised GitHub account or signing key passes
+both checks; the signature does not say which tool or version; revocation is not checked). **Install** goes on
+(recorded before anything is downloaded; if it cannot be recorded, nothing starts), **Cancel** or Escape stops
+(recorded too); the list is refreshed
 when the installer ends. **Update RV Hub**, next to the new-release line at the top, asks the same way, then
 closes the hub so the installer can replace it. On a dimmed *not installed* card the install control stays at
 full strength: **Install latest**; disabled with *Checking the latest release…* while the check runs; the reason

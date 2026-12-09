@@ -57,8 +57,10 @@ hacer clic).
 abren primero un diálogo de confirmación: el título y el id de la herramienta, la versión a instalar (y la
 instalada en una actualización), la página de la versión y lo que pasará (descargar `setup.exe` y `SHA256SUMS` de
 github.com, comprobar el SHA-256 y la firma de Rakvor, y luego abrir el instalador normal, donde usted acepta la
-licencia). **Instalar** continúa, **Cancelar** o Escape lo detiene (las dos respuestas se registran antes de
-descargar nada); la lista se actualiza al terminar el instalador. **Actualizar RV Hub**, junto a la línea de
+licencia), y lo que un resultado correcto no prueba (`SHA256SUMS` viene de la misma versión, así que una cuenta
+de GitHub o una clave de firma comprometidas pasan las dos comprobaciones; la firma no dice qué herramienta ni qué
+versión; la revocación no se comprueba). **Instalar** continúa (se registra antes de descargar nada; si no se
+puede registrar, no se inicia nada), **Cancelar** o Escape lo detiene (también se registra); la lista se actualiza al terminar el instalador. **Actualizar RV Hub**, junto a la línea de
 versión nueva arriba, pregunta igual y luego cierra el hub para que el instalador pueda reemplazarlo. En una
 tarjeta atenuada *no instalada* el control de instalación conserva toda su intensidad: **Instalar la última**;
 desactivado con *Comprobando la última versión…* mientras la comprobación sigue; el motivo y **Reintentar** si la

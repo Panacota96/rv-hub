@@ -218,9 +218,10 @@ In the desktop app every one of these buttons asks first. A dialog shows the too
 to install (and, for an update, the installed one), the release page the files come from, and what happens
 next: `setup.exe` and `SHA256SUMS` are downloaded from github.com, the SHA-256 and the Rakvor signature are
 checked, then the normal installer opens and you accept the licence there (for RV Hub itself: the hub closes
-after starting its installer). Only **Install** goes on; **Cancel**, Escape or a click outside the dialog closes
-it. Both answers are written to the session log (`ui_install_confirmed`, `ui_install_cancelled`) before anything
-is downloaded; when the confirmation cannot be written, nothing starts. The command line has no dialog:
+after starting its installer). The dialog also says what a pass does not prove (the limits at the end of this
+section). Only **Install** goes on; **Cancel**, Escape or a click outside the dialog closes it. **Install** is
+written to the session log (`ui_install_confirmed`) before anything is downloaded, and nothing starts when it
+cannot be written; **Cancel** is recorded too (`ui_install_cancelled`). The command line has no dialog:
 `rv-hub install` is already an explicit command.
 
 On a card that is not installed the install control is always shown at full strength, even though the card

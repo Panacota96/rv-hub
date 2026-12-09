@@ -1062,8 +1062,9 @@ impl HubApp {
     }
 
     /// The install confirmation (R-044): what will be installed, from which release page and how. Only
-    /// **Install** starts it; **Cancel**, Escape or a click outside closes it. Both answers are audited, the
-    /// confirmation before anything is downloaded.
+    /// **Install** starts it; **Cancel**, Escape or a click outside closes it. The confirmation is written before
+    /// anything is downloaded (not written: nothing starts); the cancel is audited too (a failed write only shows a
+    /// notice, since nothing starts either way).
     fn install_dialog(&mut self, ctx: &egui::Context) {
         let Some(p) = self.state.pending_install.clone() else {
             return;
@@ -1103,6 +1104,8 @@ impl HubApp {
             });
             ui.add_space(4.0);
             ui.label(self.state.tr("install_confirm_steps"));
+            // What a pass does not prove (signals, not verdicts): the same limits as usage.md 2.7.
+            ui.colored_label(GREY, self.state.tr("install_confirm_limits"));
             if p.is_hub() {
                 ui.colored_label(AMBER, self.state.tr("install_confirm_hub"));
             }

@@ -229,10 +229,11 @@ En la aplicación de escritorio cada uno de estos botones pregunta primero. Un d
 de la herramienta, la versión a instalar (y, en una actualización, la instalada), la página de la versión de
 donde vienen los archivos y lo que pasará: se descargan de github.com `setup.exe` y `SHA256SUMS`, se comprueban
 el SHA-256 y la firma de Rakvor, y luego se abre el instalador normal, donde usted acepta la licencia (para el
-propio RV Hub: el hub se cierra después de iniciar su instalador). Solo **Instalar** continúa; **Cancelar**,
-Escape o un clic fuera del diálogo lo cierra. Las dos respuestas se escriben en el registro de la sesión
-(`ui_install_confirmed`, `ui_install_cancelled`) antes de descargar nada; si la confirmación no se puede
-escribir, no se arranca nada. La línea de comandos no tiene diálogo: `rv-hub install` ya es un comando
+propio RV Hub: el hub se cierra después de iniciar su instalador). El diálogo dice también lo que un resultado
+correcto no prueba (los límites al final de esta sección). Solo **Instalar** continúa; **Cancelar**, Escape o un
+clic fuera del diálogo lo cierra. **Instalar** se escribe en el registro de la sesión (`ui_install_confirmed`)
+antes de descargar nada, y no se arranca nada si no se puede escribir; **Cancelar** también se registra
+(`ui_install_cancelled`). La línea de comandos no tiene diálogo: `rv-hub install` ya es un comando
 explícito.
 
 En una tarjeta no instalada el control de instalación se muestra siempre a plena intensidad, aunque la tarjeta
