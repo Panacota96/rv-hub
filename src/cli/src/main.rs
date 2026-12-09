@@ -289,6 +289,70 @@ FORENSIC NOTES:
     deletes from the hash until it has started. Elsewhere it is hashed once more just before the
     start; a swap in the short window after that last hash is not excluded.";
 
+const INSTALL_AFTER_HELP: &str = "\
+STEPS:
+  1. The release check gives the latest version X.Y.Z of TOOL (as `update-check` does). When
+     the installed version is X.Y.Z or newer, nothing is done (exit 0) unless --reinstall.
+  2. SHA256SUMS and TOOL-X.Y.Z-windows-x64-setup.exe are downloaded from
+     https://github.com/Panacota96/TOOL/releases/download/vX.Y.Z/ (HTTPS only; the
+     redirect is followed only to GitHub's asset store, release-assets.githubusercontent.com
+     or objects.githubusercontent.com; size limit; timeout) into a new, empty folder
+     %TEMP%\\rv-hub-install-TOOL-<ID>.
+  3. The installer's SHA-256 must equal its line in SHA256SUMS (no line, or another
+     digest: refused, exit 3).
+  4. The installer is locked against changes (Windows), hashed again, and its Authenticode
+     signature must chain to the pinned Rakvor root (otherwise refused, exit 3; on other
+     systems the signature cannot be checked, so the installer is always refused).
+  5. The installer starts interactively: you read and accept the licence yourself. The
+     installers are per-user and need no administrator rights. The command waits for it,
+     records its exit code and deletes the download folder.
+  For rv-hub itself the command ends as soon as the installer has started, so that the
+  installer can replace rv-hub.exe; that download folder is deleted by a later install.
+
+SENDS:
+  The release check (one HTTPS GET of the public latest-release page) and the two downloads,
+  with User-Agent: rv-hub/<version> and nothing else: no case, evidence, examiner or machine
+  data. No case or evidence folder is read or written.
+
+AUDIT:
+  Every step is written to the hub's session log: install_requested, install_downloaded (URL,
+  bytes, SHA-256, for SHA256SUMS and the installer), install_checksum_checked (expected,
+  actual, matches), install_signature_checked (status), install_launched (pid),
+  install_finished (exit code), install_cleaned; install_refused or install_failed with the
+  reason when it stops. Each step is recorded before the next one: when the session log
+  cannot be written, nothing more is downloaded or started (exit 1). For rv-hub,
+  install_handed_over says that the installer was left running (its exit code is not
+  recorded) and that its download folder is deleted by a later install after 24 h.
+
+LIMITS:
+  One download, redirects included, has 15 minutes in total. With --download-only the
+  installer is verified when it is downloaded, not when you start it later. The checks show
+  that the installer is the file listed in that release's SHA256SUMS and that Rakvor signed
+  it; they do not show which tool or version it is, nor that the release itself is sound (a
+  compromised GitHub account or signing key passes both). Revocation of the signing
+  certificate is not checked, and the lock covers setup.exe, not the setup files it unpacks.
+
+OFF SWITCH:
+  RV_NO_UPDATE_CHECK=1 (any value but empty or 0), or the file update-check-off in
+  %APPDATA%\\Rakvor, turns this command off too: nothing is contacted (exit 1).
+
+EXAMPLES:
+  Install RV Timeline, or update it to the latest release:
+    rv-hub install rv-timeline
+  Download and verify the RV Hub installer without starting it:
+    rv-hub install rv-hub --download-only
+
+EXIT CODES:
+  0  The installer ended successfully (or, with --download-only, it was downloaded and
+     verified; for rv-hub, it was started), or nothing was needed: the installed version is
+     already the latest release or newer (use --reinstall).
+  1  Runtime error: the release check is turned off, the network or a download failed, the
+     download folder could not be written, the installer could not start, or it was
+     cancelled or failed (its exit code is printed).
+  2  Usage error: TOOL is not a Rakvor tool RV Hub installs.
+  3  Refused: SHA256SUMS has no line for the installer or another digest, or the installer
+     is not signed under the Rakvor root. Nothing was started; the download was deleted.";
+
 const DESCRIBE_AFTER_HELP: &str = "\
 DESCRIPTION:
   Prints what RV Hub is, in the same rakvor.describe/1 schema as every Rakvor tool
@@ -327,6 +391,10 @@ enum Command {
     /// Open a tool's desktop app on a case folder (refused for a tool not signed by Rakvor).
     #[command(long_about = LAUNCH_LONG_ABOUT, after_long_help = LAUNCH_AFTER_HELP)]
     Launch(LaunchCli),
+    /// Install or update a Rakvor tool, or RV Hub itself, from its signed release (checksum and
+    /// Rakvor signature checked before the installer starts).
+    #[command(after_long_help = INSTALL_AFTER_HELP)]
+    Install(InstallCli),
     /// Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, and truncation.
     #[command(after_long_help = "\
 CHECKS:
@@ -604,6 +672,38 @@ struct CaseCli {
 }
 
 #[derive(Args)]
+struct InstallCli {
+    /// The tool to install or update: rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf,
+    /// rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report, or rv-hub (RV Hub itself).
+    /// Required.
+    ///
+    /// Default: none. Example: rv-timeline
+    #[arg(value_name = "TOOL", verbatim_doc_comment)]
+    tool: String,
+
+    /// Download and verify the installer (SHA256SUMS and Rakvor signature) but do not start it:
+    /// the verified installer stays in its download folder, whose path is printed. It is
+    /// verified now, not when you start it later.
+    ///
+    /// Default: off (the installer starts once both checks pass). Example: --download-only
+    #[arg(long, verbatim_doc_comment)]
+    download_only: bool,
+
+    /// Install even when the installed version is already the latest release, or newer (a
+    /// reinstall or a downgrade). Without it the command does nothing then (exit 0).
+    ///
+    /// Default: off. Example: --reinstall
+    #[arg(long, verbatim_doc_comment)]
+    reinstall: bool,
+
+    /// Name written in the hub's session log.
+    ///
+    /// Default: the operating-system user name. Example: --actor "Ana Ruiz"
+    #[arg(short, long, value_name = "NAME", verbatim_doc_comment)]
+    actor: Option<String>,
+}
+
+#[derive(Args)]
 struct LaunchCli {
     /// The tool to open: rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth,
     /// rv-avauth, rv-timeline, rv-report or rv-triage (or another rv-* tool found in an added folder).
@@ -859,6 +959,7 @@ fn main() -> ExitCode {
         Command::Tools(a) => tools_main(a),
         Command::Case(a) => case_main(a),
         Command::Launch(a) => launch_main(a),
+        Command::Install(a) => install_main(a),
     })
 }
 
@@ -930,6 +1031,45 @@ fn launch_main(a: LaunchCli) -> u8 {
         lang: a.common.lang,
     };
     with_out(|w| hub::launch_cmd(&args, &found, &mut s, &OsVerifier, &DetachedSpawner, w))
+}
+
+fn install_main(a: InstallCli) -> u8 {
+    let off = rv_hub_core::update::disabled();
+    if off {
+        // Turned off: no session log, no network.
+        eprintln!("error: {}", rv_hub_core::install::InstallError::Disabled);
+        return EXIT_ERROR;
+    }
+    let mut s = match session(a.actor) {
+        Ok(s) => s,
+        Err(c) => return c,
+    };
+    let temp = rv_hub_core::install::temp_root();
+    let env = hub::InstallEnv {
+        off,
+        temp_root: &temp,
+        fetcher: &rv_hub_core::install::HttpsFetcher::default(),
+        verifier: &OsVerifier,
+        can_start: true,
+    };
+    // The installed version: the running hub's own, or the discovered tool's (none when it is not found).
+    let installed = if a.tool == rv_hub_core::TOOL_NAME {
+        Some(TOOL_VERSION.to_string())
+    } else if rv_hub_core::tools::KNOWN_TOOLS.contains(&a.tool.as_str()) {
+        discover(&[])
+            .into_iter()
+            .find(|t| t.tool == a.tool)
+            .and_then(|t| t.version)
+    } else {
+        None
+    };
+    let args = hub::InstallArgs {
+        tool: a.tool,
+        download_only: a.download_only,
+        reinstall: a.reinstall,
+        installed,
+    };
+    with_out(|w| hub::install_cmd(&args, &env, &mut |a, d| s.record(a, d).map(|_| ()), w))
 }
 
 fn usage_error(msg: &str) -> u8 {
@@ -1353,7 +1493,7 @@ fn docs_cli() -> String {
     let mut out = String::from(
         "# Command-line reference\n\n<!-- Generated by `rv-hub docs-cli`. Do not edit by hand: CI fails if this file differs. -->\n\n",
     );
-    out.push_str("```mermaid\nflowchart LR\n  A[rv-hub] --> B[verify]\n  A --> TL[tools]\n  A --> CS[case]\n  A --> L[launch]\n  A --> C[verify-log]\n  A --> D[self-test]\n  A --> T[timestamp]\n  A --> V[verify-case]\n  A --> DS[describe]\n  T --> E\n  B --> K[(CASE folder)]\n  B --> E[(runs/rv-hub/RUN-ID)]\n  CS -. read only .-> K\n  TL --> X[[tool executables]]\n  L --> X\n  TL --> S[(hub session log)]\n  L --> S\n  X -. --case-dir .-> K\n  V --> K\n  C --> E\n```\n\n");
+    out.push_str("```mermaid\nflowchart LR\n  A[rv-hub] --> B[verify]\n  A --> TL[tools]\n  A --> CS[case]\n  A --> L[launch]\n  A --> C[verify-log]\n  A --> D[self-test]\n  A --> T[timestamp]\n  A --> V[verify-case]\n  A --> DS[describe]\n  A --> IN[install]\n  IN --> S\n  T --> E\n  B --> K[(CASE folder)]\n  B --> E[(runs/rv-hub/RUN-ID)]\n  CS -. read only .-> K\n  TL --> X[[tool executables]]\n  L --> X\n  TL --> S[(hub session log)]\n  L --> S\n  X -. --case-dir .-> K\n  V --> K\n  C --> E\n```\n\n");
     out.push_str(&format!(
         "## rv-hub\n\n```text\n{}\n```\n\n",
         root.render_long_help().to_string().trim_end()

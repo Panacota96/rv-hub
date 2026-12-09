@@ -14,6 +14,10 @@ const TOOL: &str = "rv-hub";
 const PARSE_ONLY: &[(&str, &str)] = &[
     ("timestamp", "needs an RFC 3161 TSA on the network"),
     ("launch", "starts a tool's desktop app"),
+    (
+        "install",
+        "downloads a release from github.com and starts its installer",
+    ),
 ];
 /// Single examples that are not run, by an option they carry, with the reason (parsed by the unit test).
 const NEEDS: &[(&str, &str)] = &[("--tool-exe", "needs a portable copy of another Rakvor tool")];

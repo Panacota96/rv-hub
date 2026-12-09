@@ -217,6 +217,66 @@ verificación cruzada dicen por qué (`RV Hub found 1 recorded output changed (r
 of the tool does not re-hash the outputs its audit log records (no "outputs:" line in its verify-log), so its
 "intact" covers the log only`).
 
+### 2.7 Instalar o actualizar una herramienta desde RV Hub
+
+Una herramienta que no está instalada, o que tiene una versión más reciente, se puede instalar desde el hub:
+**Instalar la última** o **Actualizar a X.Y.Z** en su tarjeta, **Actualizar RV Hub** junto a la línea de versión
+nueva, o `rv-hub install <TOOL>` en la línea de comandos. El hub nunca confía en la descarga por sí sola: el
+instalador debe coincidir con el `SHA256SUMS` de la versión y estar firmado bajo la raíz de Rakvor; si no, no se
+arranca nada.
+
+```mermaid
+flowchart TD
+    A["Instalar la última / Actualizar a X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"¿comprobación de<br/>versiones desactivada?"}
+    OFF -- sí --> STOP["no se contacta nada"]
+    OFF -- no --> V["última versión X.Y.Z<br/>(comprobación de versiones)"]
+    V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
+    S --> L{"¿línea para<br/>TOOL-X.Y.Z-windows-x64-setup.exe?"}
+    L -- no --> R["install_refused<br/>carpeta de descarga borrada"]
+    L -- sí --> D["GET del instalador en una carpeta nueva y vacía<br/>%TEMP%\rv-hub-install-TOOL-ID"]
+    D --> H{"¿coincide el SHA-256?"}
+    H -- no --> R
+    H -- sí --> SIG{"¿firmado bajo la<br/>raíz de Rakvor?"}
+    SIG -- no --> R
+    SIG -- sí --> RUN["se abre el instalador: usted acepta la licencia<br/>(por usuario, sin derechos de administrador)"]
+    RUN --> E["código de salida registrado, carpeta borrada,<br/>lista de herramientas actualizada"]
+    RUN -. "el propio rv-hub" .-> Q["RV Hub se cierra para que el instalador pueda reemplazarlo"]
+```
+
+```powershell
+rv-hub install rv-timeline                    # instalar, o actualizar a la última versión
+rv-hub install rv-hub --download-only         # solo descargar y verificar; imprime la ruta del instalador
+```
+
+Cada paso queda en el log de sesión del hub (`install_requested`, `install_downloaded` con URL, tamaño y SHA-256,
+`install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` con el código de
+salida, `install_cleaned`, o `install_refused` / `install_failed` con el motivo). Las descargas van solo a una carpeta
+nueva bajo la carpeta temporal del sistema; no se toca ninguna carpeta de caso ni de evidencia. El interruptor de la
+comprobación de versiones (`RV_NO_UPDATE_CHECK=1`, o *Buscar versiones nuevas* sin marcar) también quita los botones
+y desactiva el comando. Códigos de salida de `install`: 0 instalado (o verificado con `--download-only`), 1
+desactivado, descarga fallida o instalador cancelado, 2 una herramienta que el hub no instala, 3 rechazado (suma de
+control o firma).
+
+Límites, por diseño. Cada paso se registra antes del siguiente: si el log de sesión no se puede escribir, la
+instalación se detiene antes de la siguiente descarga o del arranque (salida 1). **Actualizar RV Hub** está
+desactivado mientras se ejecuta una verificación (actualizar cierra el hub); si una empezó durante la descarga, el
+hub sigue abierto tras arrancar el instalador y le pide que lo cierre después. Cuando el hub se cierra para su propia
+actualización escribe antes `install_handed_over`: el instalador queda en marcha, su código de salida no se
+registra y su carpeta de descarga la borra una instalación posterior cuando tiene más de 24 h. Cerrar la ventana
+con el instalador de una herramienta abierto escribe `install_left_running` por las mismas razones. Una descarga,
+redirecciones incluidas, dispone de 15 minutos en total. Con `--download-only` el instalador se verifica al
+descargarlo, no cuando usted lo arranca más tarde: arránquelo pronto, o vuelva a ejecutar el comando.
+
+Qué muestra un resultado correcto, y qué no. Muestra que el instalador es el archivo que lista el `SHA256SUMS` de
+esa versión y que está firmado bajo la raíz de Rakvor. La firma muestra que Rakvor lo firmó, no qué herramienta ni
+qué versión contiene (la versión viene de la comprobación de versiones y del nombre del archivo). No prueba que la
+versión misma sea sana: `SHA256SUMS` viene de la misma versión, así que quien controle la cuenta de GitHub o la
+clave de firma supera las dos comprobaciones. Las comprobaciones protegen frente a la red, los servidores de
+descarga y un archivo modificado. Una herramienta que ya está en la última versión (o en una más reciente) no se
+vuelve a instalar: los botones no aparecen y `rv-hub install` no hace nada sin `--reinstall`. La revocación del
+certificado de firma no se comprueba (como en toda comprobación de firma del hub), y el bloqueo cubre el
+`setup.exe` descargado, no los archivos temporales de instalación que este desempaqueta.
+
 ## 3. Interpretar cada hallazgo
 
 | Código | Severidad | Qué hacer |

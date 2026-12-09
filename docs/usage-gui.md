@@ -45,7 +45,14 @@ you are asked again or the launch is refused (refresh the list).
 
 **Portable folders**: a text field, *Browse…* (Windows) and **Add** add e.g. an unzipped release on a USB stick,
 **Remove** takes one out; **Refresh** looks again. Added folders are remembered. **Check for new releases (every
-Rakvor tool)** asks github.com for the latest release of each tool (notify only).
+Rakvor tool)** asks github.com for the latest release of each tool; the check itself downloads nothing (the install and update
+buttons below download only when clicked).
+
+**Install latest** (a tool that is not installed) and **Update to X.Y.Z** (a newer release was found) download the
+release's installer and `SHA256SUMS` from github.com, check the SHA-256 and the Rakvor signature, then open the
+installer for you to follow; the list is refreshed when it ends. **Update RV Hub**, next to the new-release line at
+the top, does the same for the hub and then closes the hub so the installer can replace it. These buttons are hidden
+when the release check is turned off. See [usage.md](usage.md) (2.7) for the checks.
 
 ## Case
 
@@ -105,6 +112,7 @@ verification run's own audit log, as in every Rakvor tool.
 | Change a Verify option | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Start / cancel a verification | `ui_verify_started` (+ `ui_start_clicked` in the run), `ui_cancel_clicked` |
 | Open the report / the run folder | `ui_report_opened`, `ui_run_folder_opened` |
+| Install or update a tool, update the hub | `ui_install_clicked`, then the core's `install_*` steps (URL, size, SHA-256, checksum match, signature, pid, exit code, cleanup); `install_handed_over`, `hub_closing_for_update`; `install_left_running` when the window closes during a tool's installer |
 
 ## Settings
 
