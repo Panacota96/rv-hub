@@ -55,11 +55,17 @@ chaque outil ; la vérification elle-même ne télécharge rien (les boutons d'i
 ne téléchargent qu'au clic).
 
 **Installer la dernière** (un outil non installé) et **Mettre à jour vers X.Y.Z** (une version plus récente a été
-trouvée) téléchargent depuis github.com l'installateur de la version et `SHA256SUMS`, vérifient le SHA-256 et la
-signature Rakvor, puis ouvrent l'installateur pour que vous le suiviez ; la liste est actualisée à la fin. **Mettre à
-jour RV Hub**, à côté de la ligne de nouvelle version en haut, fait de même pour le hub puis ferme le hub pour que
-l'installateur puisse le remplacer. Ces boutons sont masqués quand la vérification des versions est désactivée. Les
-contrôles sont dans [usage.fr.md](usage.fr.md) (2.7).
+trouvée) ouvrent d'abord un dialogue de confirmation : le titre et l'id de l'outil, la version à installer (et la
+version installée pour une mise à jour), la page de la version et ce qui va se passer (télécharger `setup.exe` et
+`SHA256SUMS` depuis github.com, vérifier le SHA-256 et la signature Rakvor, puis ouvrir l'installateur habituel, où
+vous acceptez la licence). **Installer** continue, **Annuler** ou Échap arrête (les deux réponses sont
+enregistrées avant tout téléchargement) ; la liste est actualisée à la fin de l'installateur. **Mettre à jour RV
+Hub**, à côté de la ligne de nouvelle version en haut, demande de la même façon, puis ferme le hub pour que
+l'installateur puisse le remplacer. Sur une carte atténuée *non installé*, le contrôle d'installation garde toute
+son intensité : **Installer la dernière** ; désactivé avec *Vérification de la dernière version…* pendant la
+vérification ; la raison et **Réessayer** si la vérification a échoué ; ou une note indiquant que l'installation
+depuis le hub est désactivée (cochez *Rechercher les nouvelles versions* pour la réactiver). Les contrôles sont
+dans [usage.fr.md](usage.fr.md) (2.7).
 
 ## Dossier
 
@@ -125,7 +131,7 @@ aussi dans le journal d'audit de l'exécution de vérification elle-même, comme
 | Changer une option de Vérifier | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Lancer / annuler une vérification | `ui_verify_started` (+ `ui_start_clicked` dans l'exécution), `ui_cancel_clicked` |
 | Ouvrir le rapport / le dossier de l'exécution | `ui_report_opened`, `ui_run_folder_opened` |
-| Installer ou mettre à jour un outil, mettre à jour le hub | `ui_install_clicked`, puis les étapes `install_*` du cœur (URL, taille, SHA-256, correspondance de la somme, signature, pid, code de sortie, nettoyage) ; `install_handed_over`, `hub_closing_for_update` ; `install_left_running` quand la fenêtre se ferme pendant l'installateur d'un outil |
+| Installer ou mettre à jour un outil, mettre à jour le hub | `ui_install_clicked` (le dialogue s'ouvre), `ui_install_confirmed` ou `ui_install_cancelled`, `ui_release_check_retried` (**Réessayer**), puis les étapes `install_*` du cœur (URL, taille, SHA-256, correspondance de la somme, signature, pid, code de sortie, nettoyage) ; `install_handed_over`, `hub_closing_for_update` ; `install_left_running` quand la fenêtre se ferme pendant l'installateur d'un outil |
 
 ## Réglages
 

@@ -538,7 +538,21 @@
     "install_stopped": "%{tool} %{version} not installed: %{reason}",
     "install_hub_busy": "Not while a verification is running: updating closes RV Hub, which would stop the verification. Wait until it has finished.",
     "install_hub_close_later": "RV Hub's installer is open. A verification is running, so RV Hub stays open: close it when the verification has finished, so that the installer can replace it.",
-    "checking_releases": "Checking for new releases…"
+    "checking_releases": "Checking for new releases…",
+    "install_checking": "Checking the latest release…",
+    "install_check_failed": "The latest release could not be checked: %{reason}",
+    "install_retry": "Retry",
+    "install_off": "Installing from the hub is off (the release check is turned off). Tick “Check for new releases (every Rakvor tool)” above the cards to turn it back on.",
+    "install_confirm_title": "Install from the Rakvor release?",
+    "install_confirm_tool": "Tool: %{title} (%{tool})",
+    "install_confirm_version": "Version to install: %{version}",
+    "install_confirm_installed": "Installed now: %{installed}",
+    "install_confirm_source": "Source (release page):",
+    "install_confirm_steps": "RV Hub downloads the release's setup.exe and SHA256SUMS from github.com, checks the installer's SHA-256 against SHA256SUMS and its signature against the Rakvor root, then opens the normal installer, where you accept the licence yourself. If a check fails, nothing is installed.",
+    "install_confirm_hub": "RV Hub closes after it starts its own installer, so that the installer can replace it.",
+    "install_confirm_recorded": "Your answer is written to the session log before anything is downloaded.",
+    "install_confirm_go": "Install",
+    "installing_other": "Another install is running: wait until it has finished."
   },
   "suggest": {
     "title": "Suggested next steps",

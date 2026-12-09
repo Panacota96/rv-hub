@@ -13,7 +13,7 @@ pub mod verify;
 
 pub use case::{CaseModel, EvidenceLine, RunLine, SuggestionLine};
 pub use settings::Settings;
-pub use tools::{Badge, Tone, ToolCard};
+pub use tools::{Badge, InstallButton, ReleaseCheck, Tone, ToolCard, install_control};
 pub use verify::{GuiState, ItemLine, LANG_CHOICES, Outcome, Phase, Progress};
 
 use rv_hub_core::launch::{self, LaunchError, Launched, Spawner};
@@ -82,6 +82,34 @@ impl PendingLaunch {
     }
 }
 
+/// An install or update waiting for the user's confirmation (R-044): the dialog shows what will be installed,
+/// from where and how; only **Install** starts it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingInstall {
+    pub tool: String,
+    pub title: String,
+    /// The version to install (the latest release).
+    pub version: String,
+    /// The installed version, for an update (None: not installed).
+    pub installed: Option<String>,
+    /// The release page the installer and SHA256SUMS come from.
+    pub page: String,
+    /// "tools" (a tool card) | "banner" (the Update RV Hub banner)
+    pub origin: String,
+}
+
+impl PendingInstall {
+    /// RV Hub itself: the hub closes after it starts its installer.
+    pub fn is_hub(&self) -> bool {
+        self.tool == rv_hub_core::TOOL_NAME
+    }
+
+    fn details(&self) -> Value {
+        json!({"tool": self.tool, "version": self.version, "installed": self.installed,
+            "release_page": self.page, "origin": self.origin})
+    }
+}
+
 /// What a launch request led to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LaunchStep {
@@ -121,6 +149,8 @@ pub struct HubState {
     pub case: Option<CaseModel>,
     pub verify: GuiState,
     pub pending: Option<PendingLaunch>,
+    /// The install confirmation dialog is open.
+    pub pending_install: Option<PendingInstall>,
     pub notice: Option<Notice>,
     /// The hub session log (None when no folder could hold it: launching is then refused).
     pub session: Option<Session>,
@@ -170,6 +200,7 @@ impl HubState {
             case: None,
             verify,
             pending: None,
+            pending_install: None,
             notice: None,
             session,
             audit_trail: vec![],
@@ -510,6 +541,56 @@ impl HubState {
         }
     }
 
+    /// Install latest, Update to X.Y.Z or Update RV Hub clicked: audited, and the confirmation dialog opens.
+    /// Nothing is downloaded until [`HubState::confirm_install`].
+    pub fn request_install(
+        &mut self,
+        tool: &str,
+        title: &str,
+        version: &str,
+        installed: Option<&str>,
+        origin: &str,
+    ) {
+        let p = PendingInstall {
+            tool: tool.to_string(),
+            title: title.to_string(),
+            version: version.to_string(),
+            installed: installed.map(str::to_string),
+            page: rv_hub_core::update::release_page(tool, version),
+            origin: origin.to_string(),
+        };
+        self.audit("ui_install_clicked", p.details());
+        self.pending_install = Some(p);
+    }
+
+    /// **Install** in the dialog: the confirmation is written to the session log first. Returns the tool and the
+    /// version to install, or None when nothing is pending or the confirmation could not be recorded (then
+    /// nothing starts, and the notice says why).
+    pub fn confirm_install(&mut self) -> Option<(String, String)> {
+        let p = self.pending_install.take()?;
+        if self.session.is_none() {
+            let text = self.tr("launch_needs_session");
+            self.say(Tone::Red, text);
+            return None;
+        }
+        if let Err(e) = self.record_step("ui_install_confirmed", p.details()) {
+            let text = self.trf(
+                "install_stopped",
+                &[("tool", &p.title), ("version", &p.version), ("reason", &e)],
+            );
+            self.say(Tone::Red, text);
+            return None;
+        }
+        Some((p.tool, p.version))
+    }
+
+    /// **Cancel** (or Escape) in the dialog: audited; nothing is downloaded or started.
+    pub fn cancel_install(&mut self) {
+        if let Some(p) = self.pending_install.take() {
+            self.audit("ui_install_cancelled", p.details());
+        }
+    }
+
     fn perform(&mut self, p: PendingLaunch, env: &LaunchEnv) -> LaunchStep {
         let Some(tool) = self.tools.get(p.tool_index).cloned() else {
             return LaunchStep::Refused(self.tr("not_installed"));
@@ -800,6 +881,20 @@ pub const UI_KEYS: &[&str] = &[
     "install_stopped",
     "install_hub_busy",
     "install_hub_close_later",
+    "install_checking",
+    "install_check_failed",
+    "install_retry",
+    "install_off",
+    "install_confirm_title",
+    "install_confirm_tool",
+    "install_confirm_version",
+    "install_confirm_installed",
+    "install_confirm_source",
+    "install_confirm_steps",
+    "install_confirm_hub",
+    "install_confirm_recorded",
+    "install_confirm_go",
+    "installing_other",
     "builtin_describe",
     "folders_title",
     "add_folder",
@@ -1078,6 +1173,65 @@ mod tests {
                     .to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn install_is_confirmed_first_and_cancel_starts_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = hub(d.path());
+        s.request_install("rv-timeline", "RV Timeline", "0.3.0", None, "tools");
+        let p = s.pending_install.clone().unwrap();
+        assert_eq!(
+            p.page,
+            "https://github.com/Panacota96/rv-timeline/releases/tag/v0.3.0"
+        );
+        assert!(!p.is_hub());
+        // Cancel: audited, nothing pending, nothing to start (a cancelled dialog cannot be confirmed later).
+        s.cancel_install();
+        assert!(s.pending_install.is_none());
+        assert_eq!(s.confirm_install(), None);
+        let actions = session_actions(&s);
+        assert_eq!(
+            &actions[actions.len() - 2..],
+            ["ui_install_clicked", "ui_install_cancelled"]
+        );
+        // Confirmed: recorded before anything is downloaded, then the tool and version are handed back.
+        s.request_install("rv-hub", "RV Hub", "0.9.0", Some("0.8.0"), "banner");
+        assert!(s.pending_install.as_ref().unwrap().is_hub());
+        assert_eq!(
+            s.confirm_install(),
+            Some(("rv-hub".to_string(), "0.9.0".to_string()))
+        );
+        assert!(s.pending_install.is_none());
+        assert_eq!(
+            session_actions(&s).last().map(String::as_str),
+            Some("ui_install_confirmed")
+        );
+        let (_, details) = s
+            .audit_trail
+            .iter()
+            .find(|(a, _)| a == "ui_install_confirmed")
+            .unwrap();
+        assert_eq!(details["installed"], "0.8.0");
+        assert_eq!(details["origin"], "banner");
+        assert!(details["at_utc"].is_string());
+        assert!(
+            !session_actions(&s)
+                .iter()
+                .any(|a| a.starts_with("install_")),
+            "the dialog itself never downloads"
+        );
+    }
+
+    #[test]
+    fn install_is_not_started_when_its_confirmation_cannot_be_recorded() {
+        let mut s = HubState::new(vec![], "Examiner Test");
+        assert!(s.session.is_none());
+        s.request_install("rv-timeline", "RV Timeline", "0.3.0", None, "tools");
+        assert_eq!(s.confirm_install(), None);
+        assert!(s.pending_install.is_none());
+        assert_eq!(s.notice.as_ref().map(|n| n.tone), Some(Tone::Red));
+        assert!(!s.audited_actions().contains(&"ui_install_confirmed"));
     }
 
     #[test]

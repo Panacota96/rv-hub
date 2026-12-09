@@ -214,9 +214,28 @@ A tool that is not installed, or that has a newer release, can be installed from
 command line. The hub never trusts the download by itself: the installer must match the release's `SHA256SUMS` and
 be signed under the Rakvor root, otherwise nothing is started.
 
+In the desktop app every one of these buttons asks first. A dialog shows the tool's title and id, the version
+to install (and, for an update, the installed one), the release page the files come from, and what happens
+next: `setup.exe` and `SHA256SUMS` are downloaded from github.com, the SHA-256 and the Rakvor signature are
+checked, then the normal installer opens and you accept the licence there (for RV Hub itself: the hub closes
+after starting its installer). Only **Install** goes on; **Cancel**, Escape or a click outside the dialog closes
+it. Both answers are written to the session log (`ui_install_confirmed`, `ui_install_cancelled`) before anything
+is downloaded; when the confirmation cannot be written, nothing starts. The command line has no dialog:
+`rv-hub install` is already an explicit command.
+
+On a card that is not installed the install control is always shown at full strength, even though the card
+is dimmed: **Install latest** once the release check has the latest release; the same button disabled with
+*Checking the latest release…* while the check runs; the reason and **Retry** (which runs the release check
+again) when it failed; and a note that installing from the hub is off, with how to turn it back on, when the
+release check is turned off.
+
 ```mermaid
 flowchart TD
-    A["Install latest / Update to X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"release check<br/>turned off?"}
+    A["Install latest / Update to X.Y.Z / Update RV Hub<br/>(GUI)"] --> ASK{"confirmation dialog:<br/>tool, version, release page, steps"}
+    ASK -- "Cancel / Escape" --> NO["ui_install_cancelled<br/>nothing downloaded"]
+    ASK -- Install --> OK["ui_install_confirmed<br/>(written first; if it cannot be written, nothing starts)"]
+    CLI["rv-hub install TOOL<br/>(explicit command: no dialog)"] --> OFF
+    OK --> OFF{"release check<br/>turned off?"}
     OFF -- yes --> STOP["nothing contacted"]
     OFF -- no --> V["latest version X.Y.Z<br/>(release check)"]
     V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
@@ -241,7 +260,8 @@ Each step is in the hub's session log (`install_requested`, `install_downloaded`
 `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` with the exit code,
 `install_cleaned`, or `install_refused` / `install_failed` with the reason). The downloads go to a new folder under
 the system temporary folder only; no case or evidence folder is touched. The off switch of the release check
-(`RV_NO_UPDATE_CHECK=1`, or *Check for new releases* unticked) also removes the buttons and turns the command off.
+(`RV_NO_UPDATE_CHECK=1`, or *Check for new releases* unticked) also removes the buttons (a card that is not
+installed says so instead) and turns the command off.
 Exit codes of `install`: 0 installed (or verified with `--download-only`), 1 turned off, download failed or
 installer cancelled, 2 a tool the hub does not install, 3 refused (checksum or signature).
 

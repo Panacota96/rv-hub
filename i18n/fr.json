@@ -538,7 +538,21 @@
     "install_stopped": "%{tool} %{version} non installé : %{reason}",
     "install_hub_busy": "Pas pendant une vérification : la mise à jour ferme RV Hub, ce qui arrêterait la vérification. Attendez qu'elle soit terminée.",
     "install_hub_close_later": "L'installateur de RV Hub est ouvert. Une vérification est en cours, donc RV Hub reste ouvert : fermez-le quand la vérification est terminée, pour que l'installateur puisse le remplacer.",
-    "checking_releases": "Recherche de nouvelles versions…"
+    "checking_releases": "Recherche de nouvelles versions…",
+    "install_checking": "Vérification de la dernière version…",
+    "install_check_failed": "La dernière version n'a pas pu être vérifiée : %{reason}",
+    "install_retry": "Réessayer",
+    "install_off": "L'installation depuis le hub est désactivée (la vérification des versions est désactivée). Cochez « Rechercher les nouvelles versions (tous les outils Rakvor) » au-dessus des cartes pour la réactiver.",
+    "install_confirm_title": "Installer depuis la version Rakvor ?",
+    "install_confirm_tool": "Outil : %{title} (%{tool})",
+    "install_confirm_version": "Version à installer : %{version}",
+    "install_confirm_installed": "Installée actuellement : %{installed}",
+    "install_confirm_source": "Source (page de la version) :",
+    "install_confirm_steps": "RV Hub télécharge depuis github.com le setup.exe et le SHA256SUMS de la version, vérifie le SHA-256 de l'installateur avec SHA256SUMS et sa signature avec la racine Rakvor, puis ouvre l'installateur habituel, où vous acceptez vous-même la licence. Si une vérification échoue, rien n'est installé.",
+    "install_confirm_hub": "RV Hub se ferme après avoir lancé son propre installateur, pour que l'installateur puisse le remplacer.",
+    "install_confirm_recorded": "Votre réponse est écrite dans le journal de session avant tout téléchargement.",
+    "install_confirm_go": "Installer",
+    "installing_other": "Une autre installation est en cours : attendez qu'elle soit terminée."
   },
   "suggest": {
     "title": "Prochaines étapes suggérées",

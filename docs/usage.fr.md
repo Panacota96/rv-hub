@@ -227,9 +227,29 @@ version, ou `rv-hub install <TOOL>` en ligne de commande. Le hub ne fait jamais 
 l'installateur doit correspondre au `SHA256SUMS` de la version et être signé sous la racine Rakvor, sinon rien n'est
 démarré.
 
+Dans l'application de bureau, chacun de ces boutons demande d'abord. Un dialogue montre le titre et l'id de
+l'outil, la version à installer (et, pour une mise à jour, la version installée), la page de la version d'où
+viennent les fichiers et ce qui va se passer : `setup.exe` et `SHA256SUMS` sont téléchargés depuis github.com, le
+SHA-256 et la signature Rakvor sont vérifiés, puis l'installateur habituel s'ouvre et vous y acceptez la licence
+(pour RV Hub lui-même : le hub se ferme après avoir lancé son installateur). Seul **Installer** continue ;
+**Annuler**, Échap ou un clic hors du dialogue le ferme. Les deux réponses sont écrites dans le journal de session
+(`ui_install_confirmed`, `ui_install_cancelled`) avant tout téléchargement ; si la confirmation ne peut pas être
+écrite, rien ne démarre. La ligne de commande n'a pas de dialogue : `rv-hub install` est déjà une commande
+explicite.
+
+Sur une carte non installée, le contrôle d'installation est toujours affiché en pleine intensité, même si la
+carte est atténuée : **Installer la dernière** quand la vérification des versions a la dernière version ; le même
+bouton désactivé avec *Vérification de la dernière version…* pendant la vérification ; la raison et
+**Réessayer** (qui relance la vérification) en cas d'échec ; et une note indiquant que l'installation depuis le
+hub est désactivée, et comment la réactiver, quand la vérification des versions est désactivée.
+
 ```mermaid
 flowchart TD
-    A["Installer la dernière / Mettre à jour vers X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"vérification des<br/>versions désactivée ?"}
+    A["Installer la dernière / Mettre à jour vers X.Y.Z / Mettre à jour RV Hub<br/>(GUI)"] --> ASK{"dialogue de confirmation :<br/>outil, version, page, étapes"}
+    ASK -- "Annuler / Échap" --> NO["ui_install_cancelled<br/>rien n'est téléchargé"]
+    ASK -- Installer --> OK["ui_install_confirmed<br/>(écrit d'abord ; s'il ne peut pas l'être, rien ne démarre)"]
+    CLI["rv-hub install TOOL<br/>(commande explicite : sans dialogue)"] --> OFF
+    OK --> OFF{"vérification des<br/>versions désactivée ?"}
     OFF -- oui --> STOP["rien n'est contacté"]
     OFF -- non --> V["dernière version X.Y.Z<br/>(vérification des versions)"]
     V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
@@ -255,7 +275,7 @@ le SHA-256, `install_checksum_checked`, `install_signature_checked`, `install_la
 code de sortie, `install_cleaned`, ou `install_refused` / `install_failed` avec la raison). Les téléchargements vont
 seulement dans un nouveau dossier sous le dossier temporaire du système ; aucun dossier d'affaire ni de preuves n'est
 touché. L'interrupteur de la vérification des versions (`RV_NO_UPDATE_CHECK=1`, ou *Rechercher les nouvelles
-versions* décoché) retire aussi les boutons et désactive la commande. Codes de sortie de `install` : 0 installé (ou
+versions* décoché) retire aussi les boutons (une carte non installée le dit à la place) et désactive la commande. Codes de sortie de `install` : 0 installé (ou
 vérifié avec `--download-only`), 1 désactivé, téléchargement échoué ou installateur annulé, 2 un outil que le hub
 n'installe pas, 3 refusé (somme de contrôle ou signature).
 
