@@ -13,6 +13,8 @@ flowchart LR
   A --> T[timestamp]
   A --> V[verify-case]
   A --> DS[describe]
+  A --> IN[install]
+  IN --> S
   T --> E
   B --> K[(CASE folder)]
   B --> E[(runs/rv-hub/RUN-ID)]
@@ -47,6 +49,8 @@ Commands:
   tools         List the installed Rakvor tools with their version, source and signature status
   case          Read-only summary of a case folder: evidence, runs, findings, problems, next steps
   launch        Open a tool's desktop app on a case folder (refused for a tool not signed by Rakvor)
+  install       Install or update a Rakvor tool, or RV Hub itself, from its signed release (checksum
+                and Rakvor signature checked before the installer starts)
   verify-log    Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, and
                 truncation
   self-test     Check every hash algorithm against known-answer test vectors
@@ -577,6 +581,88 @@ FORENSIC NOTES:
   - On Windows the executable is held open with a share mode that denies writes, renames and
     deletes from the hash until it has started. Elsewhere it is hashed once more just before the
     start; a swap in the short window after that last hash is not excluded.
+```
+
+## rv-hub install
+
+```text
+Install or update a Rakvor tool, or RV Hub itself, from its signed release (checksum and Rakvor
+signature checked before the installer starts)
+
+Usage: rv-hub install [OPTIONS] <TOOL>
+
+Arguments:
+  <TOOL>
+          The tool to install or update: rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf,
+          rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report, or rv-hub (RV Hub itself).
+          Required.
+          
+          Default: none. Example: rv-timeline
+
+Options:
+      --download-only
+          Download and verify the installer (SHA256SUMS and Rakvor signature) but do not start it:
+          the verified installer stays in its download folder, whose path is printed.
+          
+          Default: off (the installer starts once both checks pass). Example: --download-only
+
+  -a, --actor <NAME>
+          Name written in the hub's session log.
+          
+          Default: the operating-system user name. Example: --actor "Ana Ruiz"
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+STEPS:
+  1. The release check gives the latest version X.Y.Z of TOOL (as `update-check` does).
+  2. SHA256SUMS and TOOL-X.Y.Z-windows-x64-setup.exe are downloaded from
+     https://github.com/Panacota96/TOOL/releases/download/vX.Y.Z/ (HTTPS only; the
+     redirect is followed only to GitHub's asset store, release-assets.githubusercontent.com
+     or objects.githubusercontent.com; size limit; timeout) into a new, empty folder
+     %TEMP%\rv-hub-install-TOOL-<ID>.
+  3. The installer's SHA-256 must equal its line in SHA256SUMS (no line, or another
+     digest: refused, exit 3).
+  4. The installer is locked against changes (Windows), hashed again, and its Authenticode
+     signature must chain to the pinned Rakvor root (otherwise refused, exit 3; on other
+     systems the signature cannot be checked, so the installer is always refused).
+  5. The installer starts interactively: you read and accept the licence yourself. The
+     installers are per-user and need no administrator rights. The command waits for it,
+     records its exit code and deletes the download folder.
+  For rv-hub itself the command ends as soon as the installer has started, so that the
+  installer can replace rv-hub.exe; that download folder is deleted by a later install.
+
+SENDS:
+  The release check (one HTTPS GET of the public latest-release page) and the two downloads,
+  with User-Agent: rv-hub/<version> and nothing else: no case, evidence, examiner or machine
+  data. No case or evidence folder is read or written.
+
+AUDIT:
+  Every step is written to the hub's session log: install_requested, install_downloaded (URL,
+  bytes, SHA-256, for SHA256SUMS and the installer), install_checksum_checked (expected,
+  actual, matches), install_signature_checked (status), install_launched (pid),
+  install_finished (exit code), install_cleaned; install_refused or install_failed with the
+  reason when it stops.
+
+OFF SWITCH:
+  RV_NO_UPDATE_CHECK=1 (any value but empty or 0), or the file update-check-off in
+  %APPDATA%\Rakvor, turns this command off too: nothing is contacted (exit 1).
+
+EXAMPLES:
+  Install RV Timeline, or update it to the latest release:
+    rv-hub install rv-timeline
+  Download and verify the RV Hub installer without starting it:
+    rv-hub install rv-hub --download-only
+
+EXIT CODES:
+  0  The installer ended successfully (or, with --download-only, it was downloaded and
+     verified; for rv-hub, it was started).
+  1  Runtime error: the release check is turned off, the network or a download failed, the
+     download folder could not be written, the installer could not start, or it was
+     cancelled or failed (its exit code is printed).
+  2  Usage error: TOOL is not a Rakvor tool RV Hub installs.
+  3  Refused: SHA256SUMS has no line for the installer or another digest, or the installer
+     is not signed under the Rakvor root. Nothing was started; the download was deleted.
 ```
 
 ## rv-hub verify-log

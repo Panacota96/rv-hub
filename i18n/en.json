@@ -527,6 +527,15 @@
     "release_page": "Release page",
     "check_releases": "Check for new releases (every Rakvor tool)",
     "check_releases_help": "One request per tool to its public release page on github.com; nothing is downloaded. Applies to every Rakvor tool on this PC.",
+    "install_latest": "Install latest",
+    "install_update": "Update to %{latest}",
+    "install_help": "Downloads the installer of the latest release from github.com, checks its SHA-256 against the release's SHA256SUMS and its signature against the Rakvor root, then opens it: you accept the licence yourself. Every step goes to the session log.",
+    "install_hub": "Update RV Hub",
+    "install_hub_help": "Downloads and checks RV Hub's installer (SHA256SUMS, Rakvor signature), opens it, then closes RV Hub so that the installer can replace it.",
+    "installing": "Installing %{tool} %{version}…",
+    "install_done": "%{tool} %{version}: the installer finished. The tool list was refreshed.",
+    "install_exit_code": "%{tool} %{version}: the installer ended with code %{code} (cancelled or failed). The tool list was refreshed.",
+    "install_stopped": "%{tool} %{version} not installed: %{reason}",
     "checking_releases": "Checking for new releases…"
   },
   "suggest": {

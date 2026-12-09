@@ -6,9 +6,10 @@
 //! fails this test until the guide documents it.
 //!
 //! Not scanned: the selectors drawn with `egui::ComboBox` and `selectable_label` (interface and report language,
-//! recent cases, custody form); the guide names them in its prose and its table. Four controls take their label
-//! from a key chosen at run time (the tab buttons, the launch confirmation, the one-click suggestion): DERIVED_LABELS
-//! lists their exact call and the i18n keys they can show, and a test checks that the GUI source still has them.
+//! recent cases, custody form); the guide names them in its prose and its table. Five controls take their label
+//! from a key chosen at run time (the tab buttons, the launch confirmation, the one-click suggestion, a tool card's
+//! install or update button): DERIVED_LABELS lists their exact call and the i18n keys they can show, and a test
+//! checks that the GUI source still has them.
 
 use assert_cmd::Command;
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +46,10 @@ const DERIVED_LABELS: &[(&str, &[&str])] = &[
     (
         "egui::Button::new(egui::RichText::new(self.state.trf(\"launch_suggested\"",
         &["launch_suggested"],
+    ),
+    (
+        "egui::Button::new(egui::RichText::new(install_label).strong())",
+        &["install_latest", "install_update"],
     ),
 ];
 const LANGS: &[&str] = &["en", "es", "fr"];

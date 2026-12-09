@@ -207,6 +207,44 @@ run also gets `TOOL_VERIFY_DISAGREES`, and its reason and the cross-check fact s
 output changed (reports/statistics.json); this release of the tool does not re-hash the outputs its audit log
 records (no "outputs:" line in its verify-log), so its "intact" covers the log only`).
 
+### 2.7 Install or update a tool from RV Hub
+
+A tool that is not installed, or that has a newer release, can be installed from the hub: **Install latest** or
+**Update to X.Y.Z** on its card, **Update RV Hub** next to the new-release line, or `rv-hub install <TOOL>` on the
+command line. The hub never trusts the download by itself: the installer must match the release's `SHA256SUMS` and
+be signed under the Rakvor root, otherwise nothing is started.
+
+```mermaid
+flowchart TD
+    A["Install latest / Update to X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"release check<br/>turned off?"}
+    OFF -- yes --> STOP["nothing contacted"]
+    OFF -- no --> V["latest version X.Y.Z<br/>(release check)"]
+    V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
+    S --> L{"line for<br/>TOOL-X.Y.Z-windows-x64-setup.exe?"}
+    L -- no --> R["install_refused<br/>download folder deleted"]
+    L -- yes --> D["GET the installer into a new empty<br/>%TEMP%\rv-hub-install-TOOL-ID"]
+    D --> H{"SHA-256 matches?"}
+    H -- no --> R
+    H -- yes --> SIG{"signed under the<br/>Rakvor root?"}
+    SIG -- no --> R
+    SIG -- yes --> RUN["installer opens: you accept the licence<br/>(per-user, no administrator rights)"]
+    RUN --> E["exit code recorded, folder deleted,<br/>tool list refreshed"]
+    RUN -. "rv-hub itself" .-> Q["RV Hub closes so the installer can replace it"]
+```
+
+```powershell
+rv-hub install rv-timeline                    # install, or update to the latest release
+rv-hub install rv-hub --download-only         # fetch and verify only; prints the installer's path
+```
+
+Each step is in the hub's session log (`install_requested`, `install_downloaded` with URL, size and SHA-256,
+`install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` with the exit code,
+`install_cleaned`, or `install_refused` / `install_failed` with the reason). The downloads go to a new folder under
+the system temporary folder only; no case or evidence folder is touched. The off switch of the release check
+(`RV_NO_UPDATE_CHECK=1`, or *Check for new releases* unticked) also removes the buttons and turns the command off.
+Exit codes of `install`: 0 installed (or verified with `--download-only`), 1 turned off, download failed or
+installer cancelled, 2 a tool the hub does not install, 3 refused (checksum or signature).
+
 ## 3. Interpreting each finding
 
 | Code | Severity | What to do |

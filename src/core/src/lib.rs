@@ -12,6 +12,7 @@
 //! | [`case_view`] | read-only dashboard model of a case folder |
 //! | [`suggest`] | next-step rules with i18n reason keys |
 //! | [`run`] | the main verb `verify`: whole-case verification, cross-check, reports |
+//! | [`install`] | install or update a tool (or the hub) from its release: SHA256SUMS + Rakvor signature, then the installer |
 //!
 //! Unsafe code: forbidden, except in `signature/windows.rs` (Win32 FFI), compiled on Windows only. `forbid`
 //! cannot be relaxed by a module, so on Windows the crate is `deny(unsafe_code)` and that one module allows it.
@@ -27,6 +28,7 @@ pub mod events;
 pub mod findings;
 pub mod hash;
 pub mod i18n;
+pub mod install;
 pub mod launch;
 pub mod outputs;
 pub mod proc;

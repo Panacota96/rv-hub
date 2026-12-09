@@ -9,7 +9,7 @@ use rv_hub_core::session::Session;
 use rv_hub_core::signature::{SignatureStatus, SignatureVerifier, rakvor_root_sha256};
 use rv_hub_core::suggest::{Action, Suggestion};
 use rv_hub_core::tools::{DescribeSource, Source, ToolInfo};
-use rv_hub_core::{TOOL_NAME, TOOL_VERSION, i18n, tools};
+use rv_hub_core::{TOOL_NAME, TOOL_VERSION, i18n, install, tools};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -840,12 +840,136 @@ pub fn describe() -> Value {
         "gui_exe": format!("{TOOL_NAME}-gui.exe"),
         "exit_codes": {
             "0": "Completed; no high-severity finding (the case verifies).",
-            "1": "Runtime error (case log locked, output not writable, session log not writable, tool not installed, ...).",
-            "2": "Usage error (unknown option, bad value, not a case folder, case of another case, unknown tool).",
-            "3": "Completed with at least one high-severity finding, a tool with a bad signature, or a launch refused for an untrusted tool.",
+            "1": "Runtime error (case log locked, output not writable, session log not writable, tool not installed, download failed, release check turned off, installer cancelled or failed, ...).",
+            "2": "Usage error (unknown option, bad value, not a case folder, case of another case, unknown tool, a tool RV Hub does not install).",
+            "3": "Completed with at least one high-severity finding, a tool with a bad signature, a launch refused for an untrusted tool, or an installer refused (SHA-256 not in SHA256SUMS, or not signed under the Rakvor root).",
             "130": "Cancelled with Ctrl+C; partial reports and the cancellation are in the audit log."
         }
     })
+}
+
+/// Arguments of `rv-hub install`.
+pub struct InstallArgs {
+    pub tool: String,
+    pub download_only: bool,
+}
+
+/// What `rv-hub install` needs from outside (real: HTTPS, the OS signature check, the system temp folder).
+pub struct InstallEnv<'a> {
+    pub off: bool,
+    pub temp_root: &'a Path,
+    pub fetcher: &'a dyn install::Fetcher,
+    pub verifier: &'a dyn SignatureVerifier,
+    /// Start the installer (false in tests: the run stops after the checks, as with --download-only).
+    pub can_start: bool,
+}
+
+/// `rv-hub install TOOL`: latest release, SHA256SUMS, Rakvor signature, then the interactive installer (see
+/// `rv_hub_core::install`). Every step goes to the session log. Exit 0 installed (or downloaded and verified with
+/// --download-only), 1 runtime error (turned off, network, disk, installer failed or cancelled), 2 unknown tool,
+/// 3 refused (checksum or signature).
+pub fn install_cmd(a: &InstallArgs, env: &InstallEnv, session: &mut Session, w: &mut Out) -> u8 {
+    let mut audit_error: Option<String> = None;
+    let mut log = |action: &str, d: Value| {
+        if let Err(e) = session.record(action, d)
+            && audit_error.is_none()
+        {
+            audit_error = Some(e);
+        }
+    };
+    let version = match install::latest_for(&a.tool, env.off, env.fetcher) {
+        Ok(v) => v,
+        Err(e) => {
+            log(
+                "install_failed",
+                json!({"tool": a.tool, "code": e.key(), "reason": e.to_string()}),
+            );
+            w.eline(&format!("error: {e}"));
+            if let install::InstallError::UnknownTool(_) = e {
+                w.eline(&format!(
+                    "known tools: {}",
+                    install::installable_tools().join(", ")
+                ));
+            }
+            return e.exit_code();
+        }
+    };
+    w.line(&format!(
+        "{} {version}: downloading {} and SHA256SUMS",
+        a.tool,
+        install::installer_name(&a.tool, &version)
+    ));
+    let mut p = match install::prepare(
+        &a.tool,
+        &version,
+        env.off,
+        env.temp_root,
+        env.fetcher,
+        env.verifier,
+        &mut log,
+    ) {
+        Ok(p) => p,
+        Err(e) => {
+            w.eline(&format!("error: {e}"));
+            return e.exit_code();
+        }
+    };
+    w.line(&format!(
+        "OK  SHA-256 {} matches SHA256SUMS ({} bytes)",
+        p.sha256, p.bytes
+    ));
+    w.line("OK  signed under the Rakvor root");
+    if a.download_only || !env.can_start {
+        p.lock = None;
+        w.line(&format!(
+            "verified installer (not started): {}",
+            p.installer.display()
+        ));
+        log(
+            "install_download_kept",
+            json!({"tool": p.tool, "version": p.version, "installer": p.installer.display().to_string()}),
+        );
+        return audit_error.map_or(EXIT_OK, |e| {
+            w.eline(&format!("error: {e}"));
+            EXIT_ERROR
+        });
+    }
+    let child = match install::start(&mut p, &mut log) {
+        Ok(c) => c,
+        Err(e) => {
+            install::finish(p, env.temp_root, &mut log);
+            w.eline(&format!("error: {e}"));
+            return e.exit_code();
+        }
+    };
+    if p.tool == TOOL_NAME {
+        // The hub's installer replaces this program: do not hold it open. The download folder is deleted by a
+        // later install (rv_hub_core::install::clean_stale).
+        w.line("RV Hub's installer is open: follow it. This command ends now so the installer can replace it.");
+        return audit_error.map_or(EXIT_OK, |e| {
+            w.eline(&format!("error: {e}"));
+            EXIT_ERROR
+        });
+    }
+    w.line("installer started: follow it (accept the licence, choose the options)");
+    let code = install::wait_and_clean(p, child, env.temp_root, &mut log);
+    if let Some(e) = audit_error {
+        w.eline(&format!("error: {e}"));
+        return EXIT_ERROR;
+    }
+    match code {
+        Some(0) => {
+            w.line(&format!("{} {version} installed", a.tool));
+            EXIT_OK
+        }
+        c => {
+            w.eline(&format!(
+                "error: the installer ended with exit code {} (cancelled or failed): nothing else was changed",
+                c.map_or("none".to_string(), |c| c.to_string())
+            ));
+            EXIT_ERROR
+        }
+    }
 }
 
 /// Hashes of every file under `dir` (relative path → SHA-256): used by tests and by `case` callers to prove
@@ -906,5 +1030,122 @@ mod update_lines_tests {
         }});
         assert!(update_lines("fr", &av)[0].contains("0.3.0"));
         assert!(update_lines("en", &json!({"disabled": true}))[0].contains("turned off"));
+    }
+}
+
+#[cfg(test)]
+mod install_tests {
+    use super::*;
+    use rv_hub_core::hash::{HashAlgo, hash_bytes};
+    use rv_hub_core::signature::StaticVerifier;
+
+    const BODY: &[u8] = b"MZ fake installer";
+
+    /// A release that only exists in memory (no network in tests).
+    struct Release {
+        sums: String,
+    }
+
+    impl install::Fetcher for Release {
+        fn get(&self, url: &str, _max: u64) -> Result<Vec<u8>, String> {
+            if url.ends_with("/SHA256SUMS") {
+                Ok(self.sums.clone().into_bytes())
+            } else if url.ends_with("/rv-report-0.3.3-windows-x64-setup.exe") {
+                Ok(BODY.to_vec())
+            } else {
+                Err("404".into())
+            }
+        }
+        fn latest(&self, _tool: &str) -> Result<String, String> {
+            Ok("0.3.3".into())
+        }
+    }
+
+    fn run(tool: &str, sums: &str, status: SignatureStatus) -> (u8, String, String, Vec<String>) {
+        let data = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let mut s = Session::start(data.path(), "Examiner Test", "cli", &[]).unwrap();
+        let env = InstallEnv {
+            off: false,
+            temp_root: temp.path(),
+            fetcher: &Release { sums: sums.into() },
+            verifier: &StaticVerifier::always(status),
+            can_start: false,
+        };
+        let (mut out, mut err) = (vec![], vec![]);
+        let code = install_cmd(
+            &InstallArgs {
+                tool: tool.into(),
+                download_only: true,
+            },
+            &env,
+            &mut s,
+            &mut Out {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        let actions = std::fs::read_to_string(s.audit_path())
+            .unwrap()
+            .lines()
+            .map(|l| {
+                serde_json::from_str::<Value>(l).unwrap()["action"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert!(rv_hub_core::audit::verify(&s.audit_path()).is_ok());
+        (
+            code,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+            actions,
+        )
+    }
+
+    fn sums() -> String {
+        format!(
+            "{} *./rv-report-0.3.3-windows-x64-setup.exe\n",
+            hash_bytes(BODY, HashAlgo::Sha256)
+        )
+    }
+
+    #[test]
+    fn download_only_verifies_and_records_every_step() {
+        let (code, out, _, actions) = run("rv-report", &sums(), SignatureStatus::SignedRakvor);
+        assert_eq!(code, EXIT_OK);
+        assert!(
+            out.contains("matches SHA256SUMS") && out.contains("not started"),
+            "{out}"
+        );
+        for a in [
+            "install_requested",
+            "install_downloaded",
+            "install_checksum_checked",
+            "install_signature_checked",
+            "install_download_kept",
+        ] {
+            assert!(actions.iter().any(|x| x == a), "{a} in {actions:?}");
+        }
+    }
+
+    #[test]
+    fn refusals_and_unknown_tools_have_their_exit_codes() {
+        let (code, _, err, actions) = run("rv-report", &sums(), SignatureStatus::Unsigned);
+        assert_eq!(code, EXIT_FINDINGS);
+        assert!(err.contains("not signed under the Rakvor root"), "{err}");
+        assert_eq!(actions.last().map(String::as_str), Some("install_refused"));
+        let bad = format!(
+            "{} *./rv-report-0.3.3-windows-x64-setup.exe\n",
+            "0".repeat(64)
+        );
+        let (code, _, err, _) = run("rv-report", &bad, SignatureStatus::SignedRakvor);
+        assert_eq!(code, EXIT_FINDINGS);
+        assert!(err.contains("SHA256SUMS says"), "{err}");
+        let (code, _, err, actions) = run("notepad", &sums(), SignatureStatus::SignedRakvor);
+        assert_eq!(code, EXIT_USAGE);
+        assert!(err.contains("known tools: rv-triage"), "{err}");
+        assert_eq!(actions.last().map(String::as_str), Some("install_failed"));
     }
 }

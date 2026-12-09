@@ -46,6 +46,16 @@ enum Msg {
     Done(Box<Result<RunSummary, rv_hub_core::case::CaseError>>),
 }
 
+/// What the install worker reports (rv_hub_core::install): every audited step, then the end.
+enum InstallMsg {
+    /// One `install_*` step for the session log.
+    Log(String, serde_json::Value),
+    /// RV Hub's own installer has started: the window closes so the installer can replace the hub.
+    HubInstallerStarted,
+    /// The tool's installer ended (its exit code), or the install stopped (why).
+    Done(Result<Option<i32>, String>),
+}
+
 pub struct HubApp {
     state: HubState,
     verifier: Box<dyn SignatureVerifier>,
@@ -69,6 +79,11 @@ pub struct HubApp {
     latest: Option<rv_hub_core::releases::Latest>,
     /// The release-check setting could not be saved.
     release_error: Option<String>,
+    /// The release check is turned off (read once per frame): no install or update button.
+    release_off: bool,
+    /// The install running on a worker thread (tool, version) and its messages.
+    installing: Option<(String, String)>,
+    install_rx: Option<Receiver<InstallMsg>>,
 }
 
 /// Applies the Rakvor dark theme.
@@ -135,6 +150,9 @@ impl HubApp {
             tsa_ca_entry,
             latest: None,
             release_error: None,
+            release_off: rv_hub_core::update::disabled(),
+            installing: None,
+            install_rx: None,
         };
         if !app.state.discovered {
             app.state.discovering = true;
@@ -235,6 +253,107 @@ impl HubApp {
         }
     }
 
+    /// Starts the install or update of `tool` at `version` on a worker thread: download, SHA256SUMS, Rakvor
+    /// signature, then the interactive installer (rv_hub_core::install). Each step is sent back for the session log.
+    fn start_install(&mut self, ctx: &egui::Context, tool: String, version: String) {
+        if self.installing.is_some() || self.release_off {
+            return;
+        }
+        self.state.audit(
+            "ui_install_clicked",
+            serde_json::json!({"tool": tool, "version": version}),
+        );
+        let (tx, rx) = channel();
+        self.install_rx = Some(rx);
+        self.installing = Some((tool.clone(), version.clone()));
+        let repaint = ctx.clone();
+        std::thread::spawn(move || {
+            use rv_hub_core::install;
+            let send = |m: InstallMsg| {
+                let _ = tx.send(m);
+                repaint.request_repaint();
+            };
+            let mut log = |a: &str, d: serde_json::Value| send(InstallMsg::Log(a.to_string(), d));
+            let temp = install::temp_root();
+            let result = match install::prepare(
+                &tool,
+                &version,
+                rv_hub_core::update::disabled(),
+                &temp,
+                &install::HttpsFetcher::default(),
+                &OsVerifier,
+                &mut log,
+            ) {
+                Err(e) => Err(e.to_string()),
+                Ok(mut p) => match install::start(&mut p, &mut log) {
+                    Err(e) => {
+                        install::finish(p, &temp, &mut log);
+                        Err(e.to_string())
+                    }
+                    Ok(_) if tool == rv_hub_core::TOOL_NAME => {
+                        // The download folder stays until a later install (the hub ends first).
+                        send(InstallMsg::HubInstallerStarted);
+                        return;
+                    }
+                    Ok(child) => Ok(install::wait_and_clean(p, child, &temp, &mut log)),
+                },
+            };
+            send(InstallMsg::Done(result));
+        });
+    }
+
+    /// Records the install worker's steps in the session log; at the end, a notice and a new tool list.
+    fn poll_install(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.install_rx else { return };
+        let msgs: Vec<InstallMsg> = rx.try_iter().collect();
+        for m in msgs {
+            let (tool, version) = self.installing.clone().unwrap_or_default();
+            match m {
+                InstallMsg::Log(a, d) => self.state.audit(&a, d),
+                InstallMsg::HubInstallerStarted => {
+                    self.state.audit(
+                        "hub_closing_for_update",
+                        serde_json::json!({"version": version}),
+                    );
+                    self.install_rx = None;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
+                InstallMsg::Done(r) => {
+                    let p = [("tool", tool.as_str()), ("version", version.as_str())];
+                    self.state.notice = Some(match r {
+                        Ok(Some(0)) => crate::state::Notice {
+                            tone: Tone::Green,
+                            text: self.state.trf("install_done", &p),
+                        },
+                        Ok(code) => {
+                            let code = code.map_or("-".to_string(), |c| c.to_string());
+                            crate::state::Notice {
+                                tone: Tone::Amber,
+                                text: self.state.trf(
+                                    "install_exit_code",
+                                    &[p[0], p[1], ("code", code.as_str())],
+                                ),
+                            }
+                        }
+                        Err(reason) => crate::state::Notice {
+                            tone: Tone::Red,
+                            text: self.state.trf(
+                                "install_stopped",
+                                &[p[0], p[1], ("reason", reason.as_str())],
+                            ),
+                        },
+                    });
+                    self.installing = None;
+                    self.install_rx = None;
+                    self.state.request_refresh_tools();
+                    rv_hub_core::releases::start_all();
+                    return;
+                }
+            }
+        }
+    }
+
     fn start_verify(&mut self, ctx: &egui::Context) {
         self.commit_entries();
         let cfg: RunConfig = match self.state.verify_config() {
@@ -311,29 +430,46 @@ impl HubApp {
 
     fn header(&mut self, ui: &mut egui::Ui) {
         self.brand_header(ui);
-        Self::update_banner(ui, &self.state.ui_lang);
+        self.update_banner(ui);
     }
 
     /// The start-up release check (rv_hub_core::update): a line with the release page when a newer release is
-    /// published; nothing while it runs, when it is turned off or when it could not be made.
-    fn update_banner(ui: &mut egui::Ui, lang: &str) {
+    /// published, and the **Update RV Hub** button (download, checks, installer, then the hub closes); nothing
+    /// while it runs, when it is turned off or when it could not be made.
+    fn update_banner(&mut self, ui: &mut egui::Ui) {
         use rv_hub_core::update;
+        let mut update_to = None;
         match update::gui_check() {
             Some(None) => ui
                 .ctx()
                 .request_repaint_after(std::time::Duration::from_millis(500)),
             Some(Some(c)) => {
-                if let (Some(text), update::Check::Available { url, .. }) =
-                    (update::banner(&c, "RV Hub", lang), &c)
+                if let (Some(text), update::Check::Available { url, latest, .. }) =
+                    (update::banner(&c, "RV Hub", &self.state.ui_lang), &c)
                 {
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.colored_label(egui::Color32::from_rgb(0xF5, 0xB0, 0x41), text);
                         ui.hyperlink_to(url.as_str(), url.as_str());
+                        if !self.release_off
+                            && ui
+                                .add_enabled(
+                                    self.installing.is_none(),
+                                    egui::Button::new(self.state.tr("install_hub")),
+                                )
+                                .on_hover_text(self.state.tr("install_hub_help"))
+                                .clicked()
+                        {
+                            update_to = Some(latest.clone());
+                        }
                     });
                 }
             }
             None => {}
+        }
+        if let Some(v) = update_to {
+            let ctx = ui.ctx().clone();
+            self.start_install(&ctx, rv_hub_core::TOOL_NAME.to_string(), v);
         }
     }
 
@@ -476,7 +612,7 @@ impl HubApp {
                         rv_hub_core::releases::start_all();
                     }
                 });
-                let mut on = !rv_hub_core::update::disabled();
+                let mut on = !self.release_off;
                 if ui
                     .checkbox(&mut on, self.state.tr("check_releases"))
                     .on_hover_text(self.state.tr("check_releases_help"))
@@ -494,6 +630,13 @@ impl HubApp {
                 if self.state.discovering {
                     ui.spinner();
                     ui.weak(self.state.tr("discovering"));
+                }
+                if let Some((tool, version)) = &self.installing {
+                    ui.spinner();
+                    ui.weak(
+                        self.state
+                            .trf("installing", &[("tool", tool), ("version", version)]),
+                    );
                 }
             });
         });
@@ -561,9 +704,31 @@ impl HubApp {
         ui.hyperlink_to(self.state.tr("release_page"), page);
     }
 
+    /// The version the card's install or update button installs: the latest release when the tool is not
+    /// installed, or when the release check found a newer one. None when the check is off, still running or
+    /// failed, or when the tool is up to date.
+    fn install_target(&self, c: &ToolCard) -> Option<String> {
+        if self.release_off {
+            return None;
+        }
+        let latest = self.latest.as_ref()?;
+        let Ok(l) = latest.get(&c.tool)? else {
+            return None;
+        };
+        if !c.installed {
+            return Some(l.clone());
+        }
+        match rv_hub_core::releases::status(&c.tool, c.version.as_deref(), latest) {
+            Some(rv_hub_core::update::Check::Available { latest, .. }) => Some(latest),
+            _ => None,
+        }
+    }
+
     fn tool_card(&mut self, ui: &mut egui::Ui, c: &ToolCard) {
         let tr = |k: &str| self.state.tr(k);
         let mut launch = false;
+        let mut install = None;
+        let target = self.install_target(c);
         ui.scope(|ui| {
             if !c.installed {
                 ui.multiply_opacity(0.45);
@@ -648,11 +813,30 @@ impl HubApp {
                     {
                         launch = true;
                     }
+                    if let Some(v) = &target {
+                        let install_label = if c.installed {
+                            self.state.trf("install_update", &[("latest", v.as_str())])
+                        } else {
+                            tr("install_latest")
+                        };
+                        let ib = egui::Button::new(egui::RichText::new(install_label).strong());
+                        if ui
+                            .add_enabled(self.installing.is_none(), ib)
+                            .on_hover_text(tr("install_help"))
+                            .clicked()
+                        {
+                            install = Some(v.clone());
+                        }
+                    }
                 });
             });
         });
         if launch && let Some(i) = c.tool_index {
             self.launch_tool(i, "tools");
+        }
+        if let Some(v) = install {
+            let ctx = ui.ctx().clone();
+            self.start_install(&ctx, c.tool.clone(), v);
         }
     }
 
@@ -1582,7 +1766,9 @@ impl HubApp {
             apply_theme(&ctx);
             self.themed = true;
         }
+        self.release_off = rv_hub_core::update::disabled();
         self.poll_discovery(&ctx);
+        self.poll_install(&ctx);
         self.drain();
         self.state.sync_verify_audit();
         // The case view is re-read when the window regains the focus (a tool may have added a run).

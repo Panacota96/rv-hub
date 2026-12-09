@@ -41,6 +41,8 @@ run's own audit log when it starts.
 | **Tools**, **Case**, **Verify** (tabs) | Switch between the three views. | `ui_tab_selected` |
 | **Refresh** (Tools tab) | Looks for the installed tools again (installed programs, `%LOCALAPPDATA%\Programs\Rakvor`, the `PATH`, the added folders). | `ui_tools_refreshed`, `ui_tools_listed` |
 | **Check for new releases (every Rakvor tool)** | Asks github.com once for the latest release of every tool (notify only, nothing is downloaded). | `ui_release_check_changed` |
+| **Install latest** or **Update to %{latest}** (on a tool's card, for example **Update to 0.4.4**) | Shown when the tool is not installed, or when the release check found a newer release. Downloads the release's installer and `SHA256SUMS` from github.com, checks the SHA-256 and the Rakvor signature, then opens the installer: you accept the licence yourself. The tool list is refreshed when it ends. Hidden when the release check is turned off. | `ui_install_clicked`, then `install_requested`, `install_downloaded`, `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished`, `install_cleaned` (or `install_refused` / `install_failed`) |
+| **Update RV Hub** (next to the new-release line at the top) | The same download and checks for RV Hub's own installer; once the installer is open, RV Hub closes so the installer can replace it. | the same `install_*` entries, then `hub_closing_for_update` |
 | **Launch** (on a tool's card) | Opens the tool's desktop app on the open case (`--case-dir`); RV Triage always opens without one. The executable is hashed and its signature checked again first. | `ui_launch_clicked`, then `tool_launched` |
 | **Open**, **I understand the risk, open it**, **Cancel** (launch dialog) | Confirm a launch without a case, or of a tool that is not Rakvor-signed (stating the risk), or cancel it. | `ui_launch_without_case_confirmed`, `ui_launch_untrusted_confirmed`, `ui_launch_cancelled` |
 | **Browse…**, **Add** and **Remove** (*Portable folders*) | Add a folder to look in (for example an unzipped release on a USB stick), or remove it. Added folders are remembered. | `ui_folder_added`, `ui_folder_removed` |
@@ -303,6 +305,7 @@ the default address (DigiCert) is not one (to be verified with counsel for each 
 | --- | --- |
 | `rv-hub self-test` | Checks every hash algorithm against published test values. |
 | `rv-hub update-check` | Tells you whether a newer release of RV Hub is published. It only notifies: nothing is downloaded. `RV_NO_UPDATE_CHECK=1` turns it off. |
+| `rv-hub install TOOL` | Installs or updates a Rakvor tool (or `rv-hub install rv-hub`, RV Hub itself) from its latest release: the installer's SHA-256 must match `SHA256SUMS` and its signature must chain to the Rakvor root, then it opens for you to follow. `--download-only` stops after the checks and prints the installer's path. Every step goes to the session log; `RV_NO_UPDATE_CHECK=1` turns it off. |
 | `rv-hub describe --json` | Prints RV Hub's own description (schema `rakvor.describe/1`). It reads and writes nothing. |
 
 ## Exit codes
@@ -310,9 +313,9 @@ the default address (DigiCert) is not one (to be verified with counsel for each 
 | Code | Meaning | Returned by |
 | --- | --- | --- |
 | 0 | `tools`: no bad signature; `case`: summary printed; `launch`: the tool started; `verify`: no high-severity finding; the log commands: everything checked is intact. | every command |
-| 1 | Runtime error: the session log cannot be written, a tool not installed or that could not start (`launch`), case log locked, output not writable, a `--tsa-ca` or signing certificate that cannot be read, TSA unreachable (`timestamp` only), not a case folder (`case`, `verify-case`), a failed self-test, or an update check that could not be made. | every command except `describe` |
-| 2 | Usage error: unknown option or bad value, unknown tool name or a folder that is not a case (`launch`), a folder that does not exist (`case`), a folder that is not a case folder or `--case` of another case (`verify`). | every command |
-| 3 | `tools`: an executable signed under another root or with a signature that does not verify; `launch`: refused (not Rakvor-signed without `--yes-untrusted`, or changed since it was listed); `verify`: at least one high-severity finding; a broken log, a failed case check, or (for `update-check`) a newer release. | `tools`, `launch`, `verify`, `verify-log`, `verify-case`, `timestamp`, `update-check` |
+| 1 | Runtime error: the session log cannot be written, a tool not installed or that could not start (`launch`), case log locked, output not writable, a `--tsa-ca` or signing certificate that cannot be read, TSA unreachable (`timestamp` only), not a case folder (`case`, `verify-case`), a failed self-test, or an update check that could not be made. For `install`: turned off, a download failed, or the installer was cancelled or failed. | every command except `describe` |
+| 2 | Usage error: unknown option or bad value, unknown tool name or a folder that is not a case (`launch`), a folder that does not exist (`case`), a folder that is not a case folder or `--case` of another case (`verify`). For `install`: a tool RV Hub does not install. | every command |
+| 3 | `tools`: an executable signed under another root or with a signature that does not verify; `launch`: refused (not Rakvor-signed without `--yes-untrusted`, or changed since it was listed); `verify`: at least one high-severity finding; a broken log, a failed case check, or (for `update-check`) a newer release. For `install`: the installer refused (SHA-256 not matching `SHA256SUMS`, or not signed under the Rakvor root). | `tools`, `launch`, `verify`, `verify-log`, `verify-case`, `timestamp`, `update-check`, `install` |
 | 130 | Cancelled with Ctrl+C: the cancellation is in the audit log. | `verify` |
 
 ## Where the outputs go

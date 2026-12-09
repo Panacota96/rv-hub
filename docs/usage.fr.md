@@ -219,6 +219,46 @@ disent pourquoi (`RV Hub found 1 recorded output changed (reports/statistics.jso
 re-hash the outputs its audit log records (no "outputs:" line in its verify-log), so its "intact" covers the log
 only`).
 
+### 2.7 Installer ou mettre à jour un outil depuis RV Hub
+
+Un outil non installé, ou qui a une version plus récente, peut être installé depuis le hub : **Installer la
+dernière** ou **Mettre à jour vers X.Y.Z** sur sa carte, **Mettre à jour RV Hub** à côté de la ligne de nouvelle
+version, ou `rv-hub install <TOOL>` en ligne de commande. Le hub ne fait jamais confiance au téléchargement seul :
+l'installateur doit correspondre au `SHA256SUMS` de la version et être signé sous la racine Rakvor, sinon rien n'est
+démarré.
+
+```mermaid
+flowchart TD
+    A["Installer la dernière / Mettre à jour vers X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"vérification des<br/>versions désactivée ?"}
+    OFF -- oui --> STOP["rien n'est contacté"]
+    OFF -- non --> V["dernière version X.Y.Z<br/>(vérification des versions)"]
+    V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
+    S --> L{"ligne pour<br/>TOOL-X.Y.Z-windows-x64-setup.exe ?"}
+    L -- non --> R["install_refused<br/>dossier de téléchargement supprimé"]
+    L -- oui --> D["GET de l'installateur dans un nouveau dossier vide<br/>%TEMP%\rv-hub-install-TOOL-ID"]
+    D --> H{"le SHA-256 correspond ?"}
+    H -- non --> R
+    H -- oui --> SIG{"signé sous la<br/>racine Rakvor ?"}
+    SIG -- non --> R
+    SIG -- oui --> RUN["l'installateur s'ouvre : vous acceptez la licence<br/>(par utilisateur, sans droits d'administrateur)"]
+    RUN --> E["code de sortie enregistré, dossier supprimé,<br/>liste des outils actualisée"]
+    RUN -. "rv-hub lui-même" .-> Q["RV Hub se ferme pour que l'installateur puisse le remplacer"]
+```
+
+```powershell
+rv-hub install rv-timeline                    # installer, ou mettre à jour vers la dernière version
+rv-hub install rv-hub --download-only         # télécharger et vérifier seulement ; affiche le chemin de l'installateur
+```
+
+Chaque étape est dans le journal de session du hub (`install_requested`, `install_downloaded` avec l'URL, la taille et
+le SHA-256, `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` avec le
+code de sortie, `install_cleaned`, ou `install_refused` / `install_failed` avec la raison). Les téléchargements vont
+seulement dans un nouveau dossier sous le dossier temporaire du système ; aucun dossier d'affaire ni de preuves n'est
+touché. L'interrupteur de la vérification des versions (`RV_NO_UPDATE_CHECK=1`, ou *Rechercher les nouvelles
+versions* décoché) retire aussi les boutons et désactive la commande. Codes de sortie de `install` : 0 installé (ou
+vérifié avec `--download-only`), 1 désactivé, téléchargement échoué ou installateur annulé, 2 un outil que le hub
+n'installe pas, 3 refusé (somme de contrôle ou signature).
+
 ## 3. Interpréter chaque constat
 
 | Code | Gravité | Que faire |
