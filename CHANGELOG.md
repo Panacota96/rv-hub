@@ -26,6 +26,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   covered). Never for an evidence file, never for a case with fewer than two tools' runs. `schemas/hub-case.schema.json`
   lists every reason key (`mail_not_analysed`, `msg_ambiguous` were missing).
 
+## [0.9.0](https://github.com/Panacota96/rv-hub/compare/v0.8.0...v0.9.0) (2026-12-09)
+
+
+### Features
+
+* **hub:** confirm before installing or updating a tool (R-044) ([#70](https://github.com/Panacota96/rv-hub/issues/70)) ([91d76e0](https://github.com/Panacota96/rv-hub/commit/91d76e04fa57b8ce6b2b43142b9dbed7f5ac7b02))
+
 ## [0.8.0](https://github.com/Panacota96/rv-hub/compare/v0.7.3...v0.8.0) (2026-12-09)
 
 

@@ -225,9 +225,30 @@ nueva, o `rv-hub install <TOOL>` en la línea de comandos. El hub nunca confía 
 instalador debe coincidir con el `SHA256SUMS` de la versión y estar firmado bajo la raíz de Rakvor; si no, no se
 arranca nada.
 
+En la aplicación de escritorio cada uno de estos botones pregunta primero. Un diálogo muestra el título y el id
+de la herramienta, la versión a instalar (y, en una actualización, la instalada), la página de la versión de
+donde vienen los archivos y lo que pasará: se descargan de github.com `setup.exe` y `SHA256SUMS`, se comprueban
+el SHA-256 y la firma de Rakvor, y luego se abre el instalador normal, donde usted acepta la licencia (para el
+propio RV Hub: el hub se cierra después de iniciar su instalador). El diálogo dice también lo que un resultado
+correcto no prueba (los límites al final de esta sección). Solo **Instalar** continúa; **Cancelar**, Escape o un
+clic fuera del diálogo lo cierra. **Instalar** se escribe en el registro de la sesión (`ui_install_confirmed`)
+antes de descargar nada, y no se arranca nada si no se puede escribir; **Cancelar** también se registra
+(`ui_install_cancelled`). La línea de comandos no tiene diálogo: `rv-hub install` ya es un comando
+explícito.
+
+En una tarjeta no instalada el control de instalación se muestra siempre a plena intensidad, aunque la tarjeta
+esté atenuada: **Instalar la última** cuando la comprobación de versiones tiene la última versión; el mismo botón
+desactivado con *Comprobando la última versión…* mientras la comprobación sigue; el motivo y **Reintentar** (que
+vuelve a lanzar la comprobación) si falló; y una nota de que la instalación desde el hub está desactivada, con
+cómo volver a activarla, cuando la comprobación de versiones está desactivada.
+
 ```mermaid
 flowchart TD
-    A["Instalar la última / Actualizar a X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"¿comprobación de<br/>versiones desactivada?"}
+    A["Instalar la última / Actualizar a X.Y.Z / Actualizar RV Hub<br/>(GUI)"] --> ASK{"diálogo de confirmación:<br/>herramienta, versión, página, pasos"}
+    ASK -- "Cancelar / Escape" --> NO["ui_install_cancelled<br/>no se descarga nada"]
+    ASK -- Instalar --> OK["ui_install_confirmed<br/>(se escribe primero; si no se puede escribir, no se arranca nada)"]
+    CLI["rv-hub install TOOL<br/>(comando explícito: sin diálogo)"] --> OFF
+    OK --> OFF{"¿comprobación de<br/>versiones desactivada?"}
     OFF -- sí --> STOP["no se contacta nada"]
     OFF -- no --> V["última versión X.Y.Z<br/>(comprobación de versiones)"]
     V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
@@ -253,7 +274,7 @@ Cada paso queda en el log de sesión del hub (`install_requested`, `install_down
 salida, `install_cleaned`, o `install_refused` / `install_failed` con el motivo). Las descargas van solo a una carpeta
 nueva bajo la carpeta temporal del sistema; no se toca ninguna carpeta de caso ni de evidencia. El interruptor de la
 comprobación de versiones (`RV_NO_UPDATE_CHECK=1`, o *Buscar versiones nuevas* sin marcar) también quita los botones
-y desactiva el comando. Códigos de salida de `install`: 0 instalado (o verificado con `--download-only`), 1
+(una tarjeta no instalada lo dice en su lugar) y desactiva el comando. Códigos de salida de `install`: 0 instalado (o verificado con `--download-only`), 1
 desactivado, descarga fallida o instalador cancelado, 2 una herramienta que el hub no instala, 3 rechazado (suma de
 control o firma).
 

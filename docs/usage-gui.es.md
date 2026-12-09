@@ -54,11 +54,18 @@ herramienta; la comprobación misma no descarga nada (los botones de instalar y 
 hacer clic).
 
 **Instalar la última** (una herramienta no instalada) y **Actualizar a X.Y.Z** (se encontró una versión más reciente)
-descargan de github.com el instalador de la versión y `SHA256SUMS`, comprueban el SHA-256 y la firma de Rakvor y
-luego abren el instalador para que usted lo siga; la lista se actualiza al terminar. **Actualizar RV Hub**, junto a
-la línea de versión nueva arriba, hace lo mismo para el hub y luego cierra el hub para que el instalador pueda
-reemplazarlo. Estos botones se ocultan cuando la comprobación de versiones está desactivada. Las comprobaciones están
-en [usage.es.md](usage.es.md) (2.7).
+abren primero un diálogo de confirmación: el título y el id de la herramienta, la versión a instalar (y la
+instalada en una actualización), la página de la versión y lo que pasará (descargar `setup.exe` y `SHA256SUMS` de
+github.com, comprobar el SHA-256 y la firma de Rakvor, y luego abrir el instalador normal, donde usted acepta la
+licencia), y lo que un resultado correcto no prueba (`SHA256SUMS` viene de la misma versión, así que una cuenta
+de GitHub o una clave de firma comprometidas pasan las dos comprobaciones; la firma no dice qué herramienta ni qué
+versión; la revocación no se comprueba). **Instalar** continúa (se registra antes de descargar nada; si no se
+puede registrar, no se inicia nada), **Cancelar** o Escape lo detiene (también se registra); la lista se actualiza al terminar el instalador. **Actualizar RV Hub**, junto a la línea de
+versión nueva arriba, pregunta igual y luego cierra el hub para que el instalador pueda reemplazarlo. En una
+tarjeta atenuada *no instalada* el control de instalación conserva toda su intensidad: **Instalar la última**;
+desactivado con *Comprobando la última versión…* mientras la comprobación sigue; el motivo y **Reintentar** si la
+comprobación falló; o una nota de que la instalación desde el hub está desactivada (marque *Buscar versiones
+nuevas* para volver a activarla). Las comprobaciones están en [usage.es.md](usage.es.md) (2.7).
 
 ## Caso
 
@@ -123,7 +130,7 @@ también al log de auditoría de la propia ejecución de verificación, como en 
 | Cambiar una opción de Verificar | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Iniciar / cancelar una verificación | `ui_verify_started` (+ `ui_start_clicked` en la ejecución), `ui_cancel_clicked` |
 | Abrir el informe / la carpeta de la ejecución | `ui_report_opened`, `ui_run_folder_opened` |
-| Instalar o actualizar una herramienta, actualizar el hub | `ui_install_clicked`, luego los pasos `install_*` del núcleo (URL, tamaño, SHA-256, coincidencia de la suma, firma, pid, código de salida, limpieza); `install_handed_over`, `hub_closing_for_update`; `install_left_running` cuando la ventana se cierra durante el instalador de una herramienta |
+| Instalar o actualizar una herramienta, actualizar el hub | `ui_install_clicked` (se abre el diálogo), `ui_install_confirmed` o `ui_install_cancelled`, `ui_release_check_retried` (**Reintentar**), luego los pasos `install_*` del núcleo (URL, tamaño, SHA-256, coincidencia de la suma, firma, pid, código de salida, limpieza); `install_handed_over`, `hub_closing_for_update`; `install_left_running` cuando la ventana se cierra durante el instalador de una herramienta |
 
 ## Ajustes
 
