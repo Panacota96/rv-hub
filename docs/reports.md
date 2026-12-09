@@ -149,7 +149,7 @@ the case registry). RV Hub does not examine inputs and never raises them; its re
 
 | Key | Text (en) |
 | --- | --- |
-| `VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT` | Verification shows that the case log, the run logs and (with --rehash) the evidence files have not changed since they were recorded; it does not show that the tools' findings are correct or that the evidence is authentic. |
+| `VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT` | Verification checks the case log, the run logs and (with --rehash) the evidence files for changes since they were recorded (truncation and a full rewrite of a log need an outside anchor: the case log or a timestamp); it does not show that the tools' findings are correct or that the evidence is authentic. |
 | `SIGNATURE_CHECK_WINDOWS_ONLY` | The code signatures of the tools are checked on Windows only (Authenticode); elsewhere they are reported as not checked. |
 | `CROSSCHECK_NEEDS_INSTALLED_TOOLS` | A run's logs are also verified by the run's own tool only when that tool is installed on this workstation and signed by Rakvor; otherwise only RV Hub's verification applies. |
 | `TIMESTAMP_PROVES_EXISTENCE_ONLY` | A trusted timestamp proves the audit log existed in this exact form at the stated time; it does not prove that the examined copy matches the original source. |

@@ -5,7 +5,8 @@ by Rakvor, shows a read-only summary of a case folder (evidence, runs, findings,
 desktop app on the case, and verifies the whole case: the case log, every run's audit log and recorded outputs, the
 timestamps, optionally the evidence again, and a cross-check that asks each run's own tool to verify its logs too.
 It never opens or changes the evidence, and the only thing it writes into a case is its own verification run. Like
-every Rakvor tool, it reports **signals, not verdicts**: an intact case shows that nothing recorded was changed, not
+every Rakvor tool, it reports **signals, not verdicts**: an intact case shows that verification found no edited, deleted or
+reordered entry and no changed output, not
 that the evidence or any finding is true. This page covers the six common tasks. The full guide is
 [usage.md](usage.md), and every option is in [usage-cli.md](usage-cli.md).
 
@@ -215,7 +216,8 @@ else in the case changes. When the case log itself fails verification it is neve
 output checked is intact. `CROSSCHECK_UNAVAILABLE` (info) means that a run's own tool could not be asked (not
 installed here); a different answer from that tool is the high finding `TOOL_VERIFY_DISAGREES`. Exit code 3 means at
 least one high finding (a broken run, a changed output, evidence that differs from the registry). An intact case
-shows that nothing recorded was changed after it was recorded; it does not prove that a finding is right.
+shows that verification found no edited, deleted or reordered entry and no changed output (truncation and a full
+rewrite of a log need an outside anchor: the case log or a timestamp); it does not prove that a finding is right.
 
 Verify options:
 
