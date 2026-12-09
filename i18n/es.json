@@ -294,7 +294,7 @@
     "RUN_LOG_INTACT": {
       "title": "Registro de la ejecución íntegro",
       "shows": "El registro de auditoría de la ejecución %{run} (%{entries} entradas) es una cadena sin rupturas, vinculada al registro del caso tal como consta.",
-      "does_not_prove": "Que los resultados del análisis sean correctos ni que la evidencia sea auténtica; solo que el registro de la ejecución no cambió desde que se escribió."
+      "does_not_prove": "Que los resultados del análisis sean correctos ni que la evidencia sea auténtica; solo que la verificación no encontró ninguna entrada editada, borrada o reordenada en el registro de la ejecución."
     },
     "TOOL_SIGNED_RAKVOR": {
       "title": "Firmado por Rakvor",
@@ -318,7 +318,7 @@
     }
   },
   "limitations": {
-    "VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT": "La verificación muestra que el registro del caso, los registros de las ejecuciones y (con --rehash) los archivos de evidencia no cambiaron desde que se registraron; no muestra que los hallazgos de las herramientas sean correctos ni que la evidencia sea auténtica.",
+    "VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT": "La verificación comprueba si el registro del caso, los registros de las ejecuciones y (con --rehash) los archivos de evidencia cambiaron desde que se registraron (truncar un log o reescribirlo entero solo se detecta con un ancla externa: el registro del caso o un sello de tiempo); no muestra que los hallazgos de las herramientas sean correctos ni que la evidencia sea auténtica.",
     "SIGNATURE_CHECK_WINDOWS_ONLY": "Las firmas de código de las herramientas solo se verifican en Windows (Authenticode); en otros sistemas se indican como no verificadas.",
     "CROSSCHECK_NEEDS_INSTALLED_TOOLS": "Los registros de una ejecución también los verifica la propia herramienta solo si está instalada en este equipo y firmada por Rakvor; si no, solo se aplica la verificación de RV Hub.",
     "TIMESTAMP_PROVES_EXISTENCE_ONLY": "Un sello de tiempo confiable prueba que el log de auditoría existía en esta forma exacta en la hora indicada; no prueba que la copia examinada coincida con la fuente original."
@@ -354,7 +354,7 @@
   },
   "ui": {
     "window_title": "RV Hub",
-    "audit_note": "Cada acción queda registrada en un log de auditoría que permite detectar cualquier manipulación.",
+    "audit_note": "Cada acción queda registrada en un log de auditoría encadenado: al verificarlo se detecta una entrada editada, borrada o reordenada.",
     "evidence": "1. Carpeta del caso",
     "evidence_help": "Elija la carpeta del caso que desea verificar (la que contiene case.json). También puede arrastrarla a esta ventana. No se modifica nada en ella: RV Hub solo añade su propia ejecución.",
     "hashes": "2. Algoritmos de hash (elija 1 o 2)",

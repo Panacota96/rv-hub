@@ -250,11 +250,10 @@ accès sortant est la requête RFC 3161 de `rv-hub verify` (un HTTP POST d'une e
 | --- | --- |
 | Une vérification | `--no-timestamp` |
 | Chaque exécution de la CLI dans la session ou sur le PC | `$env:RV_NO_TIMESTAMP = "1"` (ou une variable d'environnement de l'utilisateur) |
-| GUI | décochez *Horodatage qualifié* dans l'onglet Vérifier |
+| GUI | décochez *Horodatage de confiance* dans l'onglet Vérifier |
 
 Avec l'horodatage activé mais sans réseau, l'exécution se termine avec `timestamp_pending` ; plus tard
-`rv-hub timestamp <log folder>` l'ajoute. `--tsa-url` choisit une TSA interne ou qualifiée. Malgré le libellé de
-l'application, cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse de la TSA est celle d'un prestataire de
+`rv-hub timestamp <log folder>` l'ajoute. `--tsa-url` choisit une TSA interne ou qualifiée. Cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse de la TSA est celle d'un prestataire de
 services de confiance qualifié (QTSP) inscrit sur une liste de confiance de l'UE ; l'adresse par défaut (DigiCert) ne
 l'est pas (*to be verified* : à vérifier avec un avocat). Lancer des outils, `describe` et `verify-log` sont des
 démarrages de processus locaux, pas des accès réseau.

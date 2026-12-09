@@ -282,7 +282,7 @@ FORENSIC NOTES:
     the examiner to explain; RV Hub only reports it.
   - The checks use the same verifier code as the tools (hash chain, case log, timestamps, review
     log), and each run's own tool is asked for its verdict: one verifier lineage, checked twice.
-  - Verification proves integrity, not content: an intact run log does not make a tool's findings
+  - Verification checks integrity, not content: an intact run log does not make a tool's findings
     correct, and a matching evidence hash does not make the evidence authentic.
   - Signatures of the tools are checked on Windows (Authenticode, chain to the Rakvor root); on
     other systems no tool is Rakvor-signed for the cross-check unless given with --tool-exe.
@@ -489,7 +489,7 @@ FORENSIC NOTES:
   - Nothing in the case changes, so the summary can be taken at any time, even while a tool
     is running on the case.
   - Findings and timestamp states are read from the tools' own reports and logs as they are;
-    an edited report would show edited numbers: only `rv-hub verify` proves integrity.
+    an edited report would show edited numbers: only `rv-hub verify` checks integrity.
 ```
 
 ## rv-hub launch

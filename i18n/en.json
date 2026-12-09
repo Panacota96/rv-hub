@@ -294,7 +294,7 @@
     "RUN_LOG_INTACT": {
       "title": "Run log intact",
       "shows": "The audit log of run %{run} (%{entries} entries) is an unbroken chain, linked to the case log as recorded.",
-      "does_not_prove": "That the analysis results are correct or the evidence authentic; only that the record of the run was not altered since it was written."
+      "does_not_prove": "That the analysis results are correct or the evidence authentic; only that verification found no edited, deleted or reordered entry in the record of the run."
     },
     "TOOL_SIGNED_RAKVOR": {
       "title": "Signed by Rakvor",
@@ -318,7 +318,7 @@
     }
   },
   "limitations": {
-    "VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT": "Verification shows that the case log, the run logs and (with --rehash) the evidence files have not changed since they were recorded; it does not show that the tools' findings are correct or that the evidence is authentic.",
+    "VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT": "Verification checks the case log, the run logs and (with --rehash) the evidence files for changes since they were recorded (truncation and a full rewrite of a log need an outside anchor: the case log or a timestamp); it does not show that the tools' findings are correct or that the evidence is authentic.",
     "SIGNATURE_CHECK_WINDOWS_ONLY": "The code signatures of the tools are checked on Windows only (Authenticode); elsewhere they are reported as not checked.",
     "CROSSCHECK_NEEDS_INSTALLED_TOOLS": "A run's logs are also verified by the run's own tool only when that tool is installed on this workstation and signed by Rakvor; otherwise only RV Hub's verification applies.",
     "TIMESTAMP_PROVES_EXISTENCE_ONLY": "A trusted timestamp proves the audit log existed in this exact form at the stated time; it does not prove that the examined copy matches the original source."
@@ -354,7 +354,7 @@
   },
   "ui": {
     "window_title": "RV Hub",
-    "audit_note": "Every action is written to a tamper-evident audit log.",
+    "audit_note": "Every action is recorded in a chained audit log: verifying it detects an edited, deleted or reordered entry.",
     "evidence": "1. Case folder",
     "evidence_help": "Choose the case folder to verify (the folder that holds case.json). You can also drag it onto this window. Nothing in it is changed: RV Hub only adds its own run.",
     "hashes": "2. Hash algorithms (choose 1 or 2)",

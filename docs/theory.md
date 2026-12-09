@@ -41,7 +41,7 @@ hub adds: finding and trusting the tools, launching them, summarising a case, an
 
 RV Hub is the "front desk" of the Rakvor tools. An examiner uses it to see which tools are on the workstation and
 whether they are genuine, to open a tool on a case, to see what has been done in a case and what is still to do,
-and, before a case is handed over, to check that nothing recorded in the case has changed.
+and, before a case is handed over, to check the case's records for changes.
 
 RV Hub does **not** examine evidence. It does not decide whether a document is forged or a photo edited; the
 analysis tools (rv-pdfauth, rv-imgauth, rv-certcheck, rv-mailauth, rv-timeline) report signals for an examiner to weigh, and each of them
@@ -604,7 +604,7 @@ reached.
 timestamp status: a later `timestamp_obtained` wins) and `reports/statistics.json` (findings by severity, items,
 evidence ids examined), and `evidence/registry.json`. It runs one quick chain check of the case log; every other
 problem is a line in `problems`. **The numbers come from the tools' own reports as they are**: an edited report
-shows edited numbers. Only `verify` proves integrity.
+shows edited numbers. Only `verify` checks integrity.
 
 "Examined by" (per evidence item): the tools whose runs list the item's evidence id (from `statistics.json`, else
 the case log's `run_started.evidence_ids`, else what the run registered), plus the tool that registered it. Only
