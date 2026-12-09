@@ -289,6 +289,70 @@ FORENSIC NOTES:
     deletes from the hash until it has started. Elsewhere it is hashed once more just before the
     start; a swap in the short window after that last hash is not excluded.";
 
+const INSTALL_AFTER_HELP: &str = "\
+STEPS:
+  1. The release check gives the latest version X.Y.Z of TOOL (as `update-check` does). When
+     the installed version is X.Y.Z or newer, nothing is done (exit 0) unless --reinstall.
+  2. SHA256SUMS and TOOL-X.Y.Z-windows-x64-setup.exe are downloaded from
+     https://github.com/Panacota96/TOOL/releases/download/vX.Y.Z/ (HTTPS only; the
+     redirect is followed only to GitHub's asset store, release-assets.githubusercontent.com
+     or objects.githubusercontent.com; size limit; timeout) into a new, empty folder
+     %TEMP%\\rv-hub-install-TOOL-<ID>.
+  3. The installer's SHA-256 must equal its line in SHA256SUMS (no line, or another
+     digest: refused, exit 3).
+  4. The installer is locked against changes (Windows), hashed again, and its Authenticode
+     signature must chain to the pinned Rakvor root (otherwise refused, exit 3; on other
+     systems the signature cannot be checked, so the installer is always refused).
+  5. The installer starts interactively: you read and accept the licence yourself. The
+     installers are per-user and need no administrator rights. The command waits for it,
+     records its exit code and deletes the download folder.
+  For rv-hub itself the command ends as soon as the installer has started, so that the
+  installer can replace rv-hub.exe; that download folder is deleted by a later install.
+
+SENDS:
+  The release check (one HTTPS GET of the public latest-release page) and the two downloads,
+  with User-Agent: rv-hub/<version> and nothing else: no case, evidence, examiner or machine
+  data. No case or evidence folder is read or written.
+
+AUDIT:
+  Every step is written to the hub's session log: install_requested, install_downloaded (URL,
+  bytes, SHA-256, for SHA256SUMS and the installer), install_checksum_checked (expected,
+  actual, matches), install_signature_checked (status), install_launched (pid),
+  install_finished (exit code), install_cleaned; install_refused or install_failed with the
+  reason when it stops. Each step is recorded before the next one: when the session log
+  cannot be written, nothing more is downloaded or started (exit 1). For rv-hub,
+  install_handed_over says that the installer was left running (its exit code is not
+  recorded) and that its download folder is deleted by a later install after 24 h.
+
+LIMITS:
+  One download, redirects included, has 15 minutes in total. With --download-only the
+  installer is verified when it is downloaded, not when you start it later. The checks show
+  that the installer is the file listed in that release's SHA256SUMS and that Rakvor signed
+  it; they do not show which tool or version it is, nor that the release itself is sound (a
+  compromised GitHub account or signing key passes both). Revocation of the signing
+  certificate is not checked, and the lock covers setup.exe, not the setup files it unpacks.
+
+OFF SWITCH:
+  RV_NO_UPDATE_CHECK=1 (any value but empty or 0), or the file update-check-off in
+  %APPDATA%\\Rakvor, turns this command off too: nothing is contacted (exit 1).
+
+EXAMPLES:
+  Install RV Timeline, or update it to the latest release:
+    rv-hub install rv-timeline
+  Download and verify the RV Hub installer without starting it:
+    rv-hub install rv-hub --download-only
+
+EXIT CODES:
+  0  The installer ended successfully (or, with --download-only, it was downloaded and
+     verified; for rv-hub, it was started), or nothing was needed: the installed version is
+     already the latest release or newer (use --reinstall).
+  1  Runtime error: the release check is turned off, the network or a download failed, the
+     download folder could not be written, the installer could not start, or it was
+     cancelled or failed (its exit code is printed).
+  2  Usage error: TOOL is not a Rakvor tool RV Hub installs.
+  3  Refused: SHA256SUMS has no line for the installer or another digest, or the installer
+     is not signed under the Rakvor root. Nothing was started; the download was deleted.";
+
 const DESCRIBE_AFTER_HELP: &str = "\
 DESCRIPTION:
   Prints what RV Hub is, in the same rakvor.describe/1 schema as every Rakvor tool
@@ -298,7 +362,8 @@ DESCRIPTION:
   gui_exe, exit_codes. Nothing is read or written; no session log is created.
 
 EXAMPLES:
-  rv-hub describe --json
+  Print the description that RV Hub reads from every tool, for itself:
+    rv-hub describe --json
 
 EXIT CODES:
   0  The description was printed.";
@@ -326,6 +391,10 @@ enum Command {
     /// Open a tool's desktop app on a case folder (refused for a tool not signed by Rakvor).
     #[command(long_about = LAUNCH_LONG_ABOUT, after_long_help = LAUNCH_AFTER_HELP)]
     Launch(LaunchCli),
+    /// Install or update a Rakvor tool, or RV Hub itself, from its signed release (checksum and
+    /// Rakvor signature checked before the installer starts).
+    #[command(after_long_help = INSTALL_AFTER_HELP)]
+    Install(InstallCli),
     /// Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, and truncation.
     #[command(after_long_help = "\
 CHECKS:
@@ -361,10 +430,16 @@ CHECKS:
     with the reason. Output: \"outputs: N verified of M recorded (algorithms)\".
 
 EXAMPLES:
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3/audit.jsonl
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3
-  rv-hub verify-log E:\\CASE-014\\runs\\rv-hub\\20261019T101500Z-a1b2c3\\logs
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3 --tsa-ca digicert-tsa-roots.pem
+  Verify an rv-hub verify run (its log folder in the case, or the audit.jsonl in it):
+    rv-hub verify-log E:\\CASE-014\\runs\\rv-hub\\20261019T101500Z-a1b2c3\\logs
+    rv-hub verify-log E:\\CASE-014\\runs\\rv-hub\\20261019T101500Z-a1b2c3\\logs\\audit.jsonl
+  Verify a hub session log (tools, case, launch) in the hub's data folder:
+    rv-hub verify-log \"%LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\20261019T101500Z-a1b2c3\"
+  From the run folder (cd E:\\CASE-014\\runs\\rv-hub\\20261019T101500Z-a1b2c3), also check the
+  TSA certificate chain against the TSA's own root certificates:
+    rv-hub verify-log logs --tsa-ca digicert-tsa-roots.pem
+  An intact log prints \"OK  <N> entries, chain intact\", then the timestamp, truncation and
+  outputs lines; an altered one prints BROKEN and one line per problem (exit code 3).
 
 EXIT CODES:
   0  The chain is intact and agrees with its timestamps and case record (if any), and every
@@ -378,7 +453,7 @@ EXIT CODES:
     VerifyLog {
         /// Path to audit.jsonl, or to the run's log folder that contains it.
         ///
-        /// Example: rakvor-out/logs/20261019T101500Z-a1b2c3
+        /// Example: E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
         log: PathBuf,
         /// CA bundle (PEM with one or more certificates, or one DER certificate) that the TSA
         /// certificate of every timestamp token must chain to, at the token's genTime.
@@ -391,7 +466,8 @@ EXIT CODES:
     /// Check every hash algorithm against known-answer test vectors.
     #[command(after_long_help = "\
 EXAMPLES:
-  rv-hub self-test
+  Check this build before casework (one PASS or FAIL line per algorithm):
+    rv-hub self-test
 
 EXIT CODES:
   0  All algorithms give the published answer for the input \"abc\".
@@ -400,8 +476,13 @@ EXIT CODES:
     /// Add an RFC 3161 timestamp to a finished run (e.g. after working offline).
     #[command(after_long_help = "\
 EXAMPLES:
-  rv-hub timestamp rakvor-out/logs/20261019T101500Z-a1b2c3
-  rv-hub timestamp rakvor-out/logs/20261019T101500Z-a1b2c3 --tsa-url https://freetsa.org/tsr
+  The verify run was offline (timestamp_pending): add the timestamp once the network is back:
+    rv-hub timestamp E:\\CASE-014\\runs\\rv-hub\\20261019T101500Z-a1b2c3\\logs
+  From the run folder (cd E:\\CASE-014\\runs\\rv-hub\\20261019T101500Z-a1b2c3): another RFC
+  3161 authority, or the examiner named in the new audit entry:
+    rv-hub timestamp logs --tsa-url https://freetsa.org/tsr
+    rv-hub timestamp logs --actor \"Ana Ruiz\"
+  Success prints \"OK  timestamp <TIME> by <TSA> covers entry #<N>\"; then run verify-log.
 
 EXIT CODES:
   0  Timestamp obtained and logged.
@@ -410,7 +491,7 @@ EXIT CODES:
     Timestamp {
         /// The run's log folder (or its audit.jsonl).
         ///
-        /// Example: rakvor-out/logs/20261019T101500Z-a1b2c3
+        /// Example: E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
         log: PathBuf,
         /// RFC 3161 time-stamping authority.
         /// Default: http://timestamp.digicert.com
@@ -438,8 +519,13 @@ CHECKS:
     and its digests are compared with the registry (the latest registration of a path).
 
 EXAMPLES:
-  rv-hub verify-case E:\\CASE-014
-  rv-hub verify-case E:\\CASE-014 --rehash
+  Check the case log, the registry and every run of the case (every Rakvor tool's runs):
+    rv-hub verify-case E:\\CASE-014
+  Also read every registered item again and compare it with the registry:
+    rv-hub verify-case E:\\CASE-014 --rehash
+  An intact case prints \"OK  case <ID>: ...\" and an outputs line; a failed check prints
+  BROKEN and one line per problem (exit code 3). For the full verification with a report and
+  the cross-check, use `rv-hub verify --case-dir <CASE>`.
 
 EXIT CODES:
   0  The case folder is intact (warnings, e.g. a run still in progress or an item not
@@ -472,8 +558,10 @@ OFF SWITCH:
   %APPDATA%\\Rakvor (RV Hub's setting), turns the check off for every Rakvor tool.
 
 EXAMPLES:
-  rv-hub update-check
-  rv-hub update-check --json
+  Ask whether a newer release of RV Hub is published (one line):
+    rv-hub update-check
+  The same answer as JSON, for scripts:
+    rv-hub update-check --json
 
 EXIT CODES:
   0  This is the latest release, or the check is turned off.
@@ -487,7 +575,13 @@ EXIT CODES:
         json: bool,
     },
     /// Print the full help of every command as Markdown (used to generate docs/usage-cli.md).
-    #[command(hide = true)]
+    #[command(
+        hide = true,
+        after_long_help = "\
+EXAMPLES:
+  Regenerate the command-line reference:
+    rv-hub docs-cli > docs/usage-cli.md"
+    )]
     DocsCli,
     /// Describe RV Hub as JSON (schema rakvor.describe/1), as every Rakvor tool does.
     #[command(hide = true, after_long_help = DESCRIBE_AFTER_HELP)]
@@ -578,9 +672,42 @@ struct CaseCli {
 }
 
 #[derive(Args)]
+struct InstallCli {
+    /// The tool to install or update: rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf,
+    /// rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report, or rv-hub (RV Hub itself).
+    /// Required.
+    ///
+    /// Default: none. Example: rv-timeline
+    #[arg(value_name = "TOOL", verbatim_doc_comment)]
+    tool: String,
+
+    /// Download and verify the installer (SHA256SUMS and Rakvor signature) but do not start it:
+    /// the verified installer stays in its download folder, whose path is printed. It is
+    /// verified now, not when you start it later.
+    ///
+    /// Default: off (the installer starts once both checks pass). Example: --download-only
+    #[arg(long, verbatim_doc_comment)]
+    download_only: bool,
+
+    /// Install even when the installed version is already the latest release, or newer (a
+    /// reinstall or a downgrade). Without it the command does nothing then (exit 0).
+    ///
+    /// Default: off. Example: --reinstall
+    #[arg(long, verbatim_doc_comment)]
+    reinstall: bool,
+
+    /// Name written in the hub's session log.
+    ///
+    /// Default: the operating-system user name. Example: --actor "Ana Ruiz"
+    #[arg(short, long, value_name = "NAME", verbatim_doc_comment)]
+    actor: Option<String>,
+}
+
+#[derive(Args)]
 struct LaunchCli {
     /// The tool to open: rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth,
-    /// rv-timeline or rv-triage (or another rv-* tool found in an added folder). Required.
+    /// rv-avauth, rv-timeline, rv-report or rv-triage (or another rv-* tool found in an added folder).
+    /// Required.
     /// rv-triage (role collection) runs on the machine being collected: it opens with no
     /// arguments, never on the case (the case folder is recorded as not passed).
     ///
@@ -832,6 +959,7 @@ fn main() -> ExitCode {
         Command::Tools(a) => tools_main(a),
         Command::Case(a) => case_main(a),
         Command::Launch(a) => launch_main(a),
+        Command::Install(a) => install_main(a),
     })
 }
 
@@ -903,6 +1031,45 @@ fn launch_main(a: LaunchCli) -> u8 {
         lang: a.common.lang,
     };
     with_out(|w| hub::launch_cmd(&args, &found, &mut s, &OsVerifier, &DetachedSpawner, w))
+}
+
+fn install_main(a: InstallCli) -> u8 {
+    let off = rv_hub_core::update::disabled();
+    if off {
+        // Turned off: no session log, no network.
+        eprintln!("error: {}", rv_hub_core::install::InstallError::Disabled);
+        return EXIT_ERROR;
+    }
+    let mut s = match session(a.actor) {
+        Ok(s) => s,
+        Err(c) => return c,
+    };
+    let temp = rv_hub_core::install::temp_root();
+    let env = hub::InstallEnv {
+        off,
+        temp_root: &temp,
+        fetcher: &rv_hub_core::install::HttpsFetcher::default(),
+        verifier: &OsVerifier,
+        can_start: true,
+    };
+    // The installed version: the running hub's own, or the discovered tool's (none when it is not found).
+    let installed = if a.tool == rv_hub_core::TOOL_NAME {
+        Some(TOOL_VERSION.to_string())
+    } else if rv_hub_core::tools::KNOWN_TOOLS.contains(&a.tool.as_str()) {
+        discover(&[])
+            .into_iter()
+            .find(|t| t.tool == a.tool)
+            .and_then(|t| t.version)
+    } else {
+        None
+    };
+    let args = hub::InstallArgs {
+        tool: a.tool,
+        download_only: a.download_only,
+        reinstall: a.reinstall,
+        installed,
+    };
+    with_out(|w| hub::install_cmd(&args, &env, &mut |a, d| s.record(a, d).map(|_| ()), w))
 }
 
 fn usage_error(msg: &str) -> u8 {
@@ -1326,7 +1493,7 @@ fn docs_cli() -> String {
     let mut out = String::from(
         "# Command-line reference\n\n<!-- Generated by `rv-hub docs-cli`. Do not edit by hand: CI fails if this file differs. -->\n\n",
     );
-    out.push_str("```mermaid\nflowchart LR\n  A[rv-hub] --> B[verify]\n  A --> TL[tools]\n  A --> CS[case]\n  A --> L[launch]\n  A --> C[verify-log]\n  A --> D[self-test]\n  A --> T[timestamp]\n  A --> V[verify-case]\n  A --> DS[describe]\n  T --> E\n  B --> K[(CASE folder)]\n  B --> E[(runs/rv-hub/RUN-ID)]\n  CS -. read only .-> K\n  TL --> X[[tool executables]]\n  L --> X\n  TL --> S[(hub session log)]\n  L --> S\n  X -. --case-dir .-> K\n  V --> K\n  C --> E\n```\n\n");
+    out.push_str("```mermaid\nflowchart LR\n  A[rv-hub] --> B[verify]\n  A --> TL[tools]\n  A --> CS[case]\n  A --> L[launch]\n  A --> C[verify-log]\n  A --> D[self-test]\n  A --> T[timestamp]\n  A --> V[verify-case]\n  A --> DS[describe]\n  A --> IN[install]\n  IN --> S\n  T --> E\n  B --> K[(CASE folder)]\n  B --> E[(runs/rv-hub/RUN-ID)]\n  CS -. read only .-> K\n  TL --> X[[tool executables]]\n  L --> X\n  TL --> S[(hub session log)]\n  L --> S\n  X -. --case-dir .-> K\n  V --> K\n  C --> E\n```\n\n");
     out.push_str(&format!(
         "## rv-hub\n\n```text\n{}\n```\n\n",
         root.render_long_help().to_string().trim_end()
@@ -1366,5 +1533,141 @@ fn update_check(json: bool) -> u8 {
         update::Check::Available { .. } => 3,
         update::Check::Failed { .. } => 1,
         update::Check::UpToDate { .. } | update::Check::Disabled { .. } => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The command lines listed under EXAMPLES: in a long help (lines that start with the tool name).
+    fn examples(help: &str) -> Vec<String> {
+        let Some(section) = help.split("EXAMPLES:\n").nth(1) else {
+            return vec![];
+        };
+        // Commands are indented by 4. clap wraps a long one onto further lines with the same indent (a longer
+        // tool name after scaffolding can push it past the width): those lines continue the command.
+        let prefix = format!("{} ", TOOL_NAME);
+        let mut out: Vec<String> = vec![];
+        let mut in_command = false;
+        for l in section
+            .lines()
+            .take_while(|l| l.is_empty() || l.starts_with(' '))
+        {
+            let t = l.trim();
+            if t.starts_with(&prefix) {
+                out.push(t.to_string());
+                in_command = true;
+            } else if in_command && l.starts_with("    ") && !t.is_empty() {
+                if let Some(last) = out.last_mut() {
+                    last.push(' ');
+                    last.push_str(t);
+                }
+            } else {
+                in_command = false;
+            }
+        }
+        out
+    }
+
+    /// Splits an example like a shell would for these simple lines: whitespace, "double quotes", and a final
+    /// `> FILE` redirection that is not an argument.
+    fn split_args(line: &str) -> Vec<String> {
+        let (mut args, mut cur, mut quoted, mut any) = (vec![], String::new(), false, false);
+        for c in line.chars() {
+            match c {
+                '"' => {
+                    quoted = !quoted;
+                    any = true;
+                }
+                c if c.is_whitespace() && !quoted => {
+                    if any {
+                        args.push(std::mem::take(&mut cur));
+                        any = false;
+                    }
+                }
+                c => {
+                    cur.push(c);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            args.push(cur);
+        }
+        if let Some(i) = args.iter().position(|a| a == ">") {
+            args.truncate(i);
+        }
+        args
+    }
+
+    /// Every (sub)command below the root with its path of names: `["verify"]`, `["verify-log"]`, …
+    fn commands(
+        cmd: &clap::Command,
+        path: Vec<String>,
+        out: &mut Vec<(Vec<String>, clap::Command)>,
+    ) {
+        for sub in cmd.get_subcommands().filter(|s| s.get_name() != "help") {
+            let mut p = path.clone();
+            p.push(sub.get_name().to_string());
+            out.push((p.clone(), sub.clone()));
+            commands(sub, p, out);
+        }
+    }
+
+    #[test]
+    fn every_subcommand_has_worked_examples_that_parse() {
+        let mut root = Cli::command().term_width(100);
+        root.build();
+        let mut all = vec![];
+        commands(&root, vec![], &mut all);
+        let mut checked = 0;
+        for (path, sub) in all {
+            let help = sub.clone().render_long_help().to_string();
+            let lines = examples(&help);
+            assert!(
+                lines
+                    .first()
+                    .is_some_and(|l| split_args(l).get(1..=path.len()) == Some(&path[..])),
+                "`{} {}` has no EXAMPLES of itself",
+                TOOL_NAME,
+                path.join(" ")
+            );
+            for line in lines {
+                let args = split_args(&line);
+                if let Err(e) = Cli::try_parse_from(&args) {
+                    panic!("example `{}` does not parse: {}", line, e);
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked >= 30, "{} examples", checked);
+    }
+
+    /// tests/examples.rs runs the examples of every subcommand that docs-cli documents (visible ones and
+    /// `describe`, with their visible children) plus `docs-cli`; any other hidden subcommand would be only
+    /// parsed, so it must be added there.
+    #[test]
+    fn example_runner_sees_every_subcommand() {
+        let mut root = Cli::command();
+        root.build();
+        let mut all = vec![];
+        commands(&root, vec![], &mut all);
+        for (path, sub) in all {
+            let name = path.join(" ");
+            assert!(
+                !sub.is_hide_set() || name == "describe" || name == "docs-cli",
+                "hidden subcommand `{}`: run its examples in tests/examples.rs (or list it in PARSE_ONLY there)",
+                name
+            );
+        }
+    }
+
+    #[test]
+    fn split_args_handles_quotes_and_redirection() {
+        assert_eq!(
+            split_args(r#"rv-hub timestamp L --actor "Ana Ruiz" > out.txt"#),
+            ["rv-hub", "timestamp", "L", "--actor", "Ana Ruiz"]
+        );
     }
 }

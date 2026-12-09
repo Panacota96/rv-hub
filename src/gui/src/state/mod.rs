@@ -213,6 +213,39 @@ impl HubState {
         self.audit_trail.push((action.to_string(), details));
     }
 
+    /// Records one step of the core (an `install_*` entry), with `at_utc`, in the session log and in
+    /// [`HubState::audit_trail`]. Unlike [`HubState::audit`], the caller learns whether it was written: an install
+    /// stops at a step the session log could not record.
+    pub fn record_step(&mut self, action: &str, details: Value) -> Result<(), String> {
+        let mut details = if details.is_object() {
+            details
+        } else {
+            json!({ "value": details })
+        };
+        if let Some(o) = details.as_object_mut() {
+            o.insert("at_utc".into(), json!(rv_hub_core::time::utc_now()));
+        }
+        let s = self
+            .session
+            .as_mut()
+            .ok_or_else(|| "no hub session log".to_string())?;
+        s.record(action, details.clone())?;
+        self.audit_trail.push((action.to_string(), details));
+        Ok(())
+    }
+
+    /// Why RV Hub cannot update itself now (the i18n key of the reason), or None: the update closes the window, so
+    /// not while a verification runs; and not without a session log to record it.
+    pub fn hub_update_blocked(&self) -> Option<&'static str> {
+        if self.verify.is_running() {
+            Some("install_hub_busy")
+        } else if self.session.is_none() {
+            Some("launch_needs_session")
+        } else {
+            None
+        }
+    }
+
     /// The actions recorded so far (names only), for tests and the screenshot example.
     pub fn audited_actions(&self) -> Vec<&str> {
         self.audit_trail.iter().map(|(a, _)| a.as_str()).collect()
@@ -295,7 +328,7 @@ impl HubState {
         self.notice = Some(Notice { tone, text });
     }
 
-    fn warn(&mut self, text: String) {
+    pub(crate) fn warn(&mut self, text: String) {
         self.say(Tone::Amber, text);
     }
 
@@ -756,6 +789,17 @@ pub const UI_KEYS: &[&str] = &[
     "launch_tip_case",
     "launch_tip_no_case",
     "not_installed",
+    "install_latest",
+    "install_update",
+    "install_help",
+    "install_hub",
+    "install_hub_help",
+    "installing",
+    "install_done",
+    "install_exit_code",
+    "install_stopped",
+    "install_hub_busy",
+    "install_hub_close_later",
     "builtin_describe",
     "folders_title",
     "add_folder",
@@ -1587,6 +1631,35 @@ mod tests {
             ["ui_tab_selected", "ui_interface_language_changed"]
         );
         assert!(s.audit_trail.iter().all(|(_, d)| d["at_utc"].is_string()));
+    }
+
+    #[test]
+    fn the_hub_update_waits_for_a_running_verification() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = HubState::new(vec![d.path().join("hub-data")], "Examiner Test");
+        assert_eq!(s.hub_update_blocked(), None);
+        s.verify.start();
+        assert_eq!(s.hub_update_blocked(), Some("install_hub_busy"));
+        s.verify.fail("stopped".into());
+        assert_eq!(s.hub_update_blocked(), None);
+        // Without a session log nothing may be installed (nothing could be recorded).
+        s.session = None;
+        assert_eq!(s.hub_update_blocked(), Some("launch_needs_session"));
+    }
+
+    #[test]
+    fn install_steps_are_recorded_or_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = HubState::new(vec![d.path().join("hub-data")], "Examiner Test");
+        assert!(
+            s.record_step("install_requested", json!({"tool": "rv-report"}))
+                .is_ok()
+        );
+        assert!(session_actions(&s).iter().any(|a| a == "install_requested"));
+        assert_eq!(s.audited_actions().last(), Some(&"install_requested"));
+        s.session = None;
+        assert!(s.record_step("install_downloaded", json!({})).is_err());
+        assert_eq!(s.audited_actions().last(), Some(&"install_requested"));
     }
 
     #[test]

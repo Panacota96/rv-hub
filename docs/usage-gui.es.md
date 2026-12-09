@@ -1,0 +1,138 @@
+> La versión de referencia es la inglesa ([usage-gui.md](usage-gui.md)); esta traducción la sigue.
+
+# Usar la aplicación de escritorio (Windows 10/11)
+
+Inicie **RV Hub** desde el menú Inicio ("Rakvor") o haga doble clic en `rv-hub-gui.exe` (zip portable). La aplicación
+también funciona en máquinas virtuales sin controlador gráfico (renderizado por software).
+`rv-hub-gui.exe --case-dir E:\CASE-014`, o una carpeta de caso soltada sobre el icono, abre ese caso al iniciar.
+
+Una ventana, tres pestañas: **Herramientas** (qué herramientas Rakvor están instaladas y son de confianza), **Caso**
+(qué se ha hecho y qué falta) y **Verificar** (verificación del caso completo). El idioma de la interfaz (English,
+Español, Français) se elige arriba a la derecha y cambia todas las etiquetas a la vez; es independiente del idioma de
+los informes. Qué hace cada botón y qué escribe, tarea por tarea: [quick-guide.es.md](quick-guide.es.md).
+
+```mermaid
+flowchart LR
+    T["Tools<br/>cards · signature badges · Launch"] -->|Launch on the open case| X[["tool GUI --case-dir CASE"]]
+    C["Case<br/>open / create · evidence · runs · suggestions"] -->|one-click suggestion| X
+    C -->|Create case| H[["rv-hashinv GUI --case-dir EMPTY"]]
+    V["Verify<br/>options · progress · results"] -->|writes only runs/rv-hub/RUN-ID| K[("case folder")]
+    X --> K
+    H --> K
+    K -->|Refresh, or window regains focus| C
+```
+
+## Herramientas
+
+![Pestaña Herramientas](images/hub-tools.png)
+
+Una ficha por herramienta encontrada en los programas instalados, `%LOCALAPPDATA%\Programs\Rakvor`, el `PATH` y las
+carpetas que añada. Una herramienta conocida (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck,
+rv-mailauth, rv-avauth, rv-timeline, rv-report) que no se encuentra aparece atenuada como *no instalada*. La ficha de
+RV Triage lleva la etiqueta *recolección — se ejecuta en el equipo investigado*: su botón Abrir la inicia sin
+argumentos, nunca sobre el caso abierto (se ejecuta en la máquina recolectada, desde un soporte extraíble; registre su
+paquete con RV HashInv). Cada ficha muestra la versión, dónde se encontró, la ruta de instalación y el distintivo de
+firma del ejecutable de la GUI:
+
+| Distintivo | Significado | Apertura |
+| --- | --- | --- |
+| verde **Firmado por Rakvor** | firma Authenticode válida que encadena a la raíz de Rakvor | arranca en el acto |
+| ámbar **Sin firma** | sin firma (p. ej. una compilación de desarrollo) | pregunta antes, indicando el riesgo |
+| rojo **Firmado por otra raíz** | firmado, pero no publicado por Rakvor | pregunta antes, indicando el riesgo |
+| rojo **Firma no válida** | modificado después de firmarse, o dañado | pregunta antes, indicando el riesgo |
+| gris **Firma no comprobada** | no es Windows, o el archivo no se pudo comprobar | pregunta antes, indicando el riesgo |
+
+**Abrir** abre la herramienta sobre el caso abierto (`--case-dir`). Sin ningún caso abierto, la abre sin caso,
+después de preguntar. RV Triage (recolección) siempre se abre sin argumentos, aunque haya un caso abierto. El
+ejecutable se vuelve a calcular y su firma se vuelve a comprobar al abrirlo; si cambió desde que se hizo la lista, se
+le vuelve a preguntar o se rechaza la apertura (actualice la lista).
+
+**Carpetas portátiles**: un campo de texto, *Examinar…* (Windows) y **Añadir** añaden p. ej. una versión descomprimida
+en una memoria USB, **Quitar** retira una; **Actualizar** vuelve a buscar. Las carpetas añadidas se recuerdan.
+**Buscar versiones nuevas (todas las herramientas Rakvor)** pregunta a github.com por la última versión de cada
+herramienta; la comprobación misma no descarga nada (los botones de instalar y actualizar de abajo solo descargan al
+hacer clic).
+
+**Instalar la última** (una herramienta no instalada) y **Actualizar a X.Y.Z** (se encontró una versión más reciente)
+descargan de github.com el instalador de la versión y `SHA256SUMS`, comprueban el SHA-256 y la firma de Rakvor y
+luego abren el instalador para que usted lo siga; la lista se actualiza al terminar. **Actualizar RV Hub**, junto a
+la línea de versión nueva arriba, hace lo mismo para el hub y luego cierra el hub para que el instalador pueda
+reemplazarlo. Estos botones se ocultan cuando la comprobación de versiones está desactivada. Las comprobaciones están
+en [usage.es.md](usage.es.md) (2.7).
+
+## Caso
+
+![Pestaña Caso](images/hub-case.png)
+
+- **Abrir** una carpeta de caso (la carpeta con `case.json`): escríbala o péguela, use *Examinar…*, elija uno de los
+  casos **Recientes**, o suelte la carpeta sobre la ventana.
+- **Crear caso** inicia rv-hashinv sobre una carpeta vacía (o nueva): la herramienta de ingreso crea `case.json`. RV Hub
+  nunca escribe `case.json` por sí mismo.
+- La cabecera muestra el id del caso, la jurisdicción (formato de custodia) y una comprobación rápida de la cadena del
+  registro del caso.
+- **Evidencia**: id, archivo, tamaño y las herramientas cuyas ejecuciones examinaron cada elemento. Un caso sin
+  evidencia todavía añade "¿Recolectado con RV Triage? Registre la carpeta de su paquete con RV HashInv."
+- **Ejecuciones**: herramienta, id de ejecución, hora (UTC), hallazgos Alto / Medio / Bajo / Info, sello de tiempo
+  (obtenido, pendiente, desactivado) y estado.
+- **Hallazgos por severidad** sobre todas las ejecuciones, y cualquier **problema** al leer la carpeta.
+- **Copias de la evidencia en** (opcional): la carpeta donde está ahora la evidencia, cuando ya no está en su ruta
+  registrada. Las sugerencias que dependen del contenido de un archivo (un `.txt` que es una exportación de WhatsApp,
+  un archivo cuyo contenido es un PDF, una imagen o un correo, un `.msg` de Outlook cuya clase de mensaje dice correo
+  o Teams) lo buscan allí por nombre de archivo, como hace `rv-hub case --evidence-dir`. Es el mismo valor que la
+  carpeta de recálculo de la pestaña Verificar; una carpeta que no existe se rechaza.
+- **Pasos siguientes sugeridos**, cada uno con su motivo y un botón que abre con un clic la herramienta sugerida sobre
+  el caso. RV Timeline se sugiere cuando hay ejecuciones completas de dos o más herramientas y el caso no tiene una
+  línea de tiempo más reciente que ellas (en la captura no está instalada, así que la línea lo dice en lugar de ofrecer
+  el botón).
+
+La vista es de solo lectura: no se cambia nada en la carpeta del caso. Se vuelve a leer con **Actualizar** y cada vez
+que la ventana recupera el foco (por ejemplo tras cerrar una herramienta que añadió una ejecución).
+
+## Verificar
+
+Las opciones de `rv-hub verify`: la carpeta del caso (sigue al caso abierto), *recalcular el hash de la evidencia
+registrada* (con una carpeta opcional donde están ahora las copias, compartida con la pestaña Caso), la verificación
+cruzada (pedir a la herramienta instalada y firmada por Rakvor de cada ejecución que verifique también sus logs), el
+**CA de la TSA** (`--tsa-ca`: raíces PEM o DER; con él, el token de sello de tiempo de cada ejecución también se
+comprueba para una cadena de certificados de la TSA hasta esas raíces en el genTime del token; sin él se comprueba la
+firma de la TSA y la cadena se indica como no comprobada; un paquete ilegible se rechaza antes de que empiece la
+ejecución), 1 o 2 algoritmos de hash, el idioma de los informes, el perito y el id del caso, y la sección de confianza
+(sello de tiempo confiable, certificado de firma de PDF y contraseña —solo en memoria— y el formato de custodia).
+
+**Iniciar verificación** muestra el progreso, el tiempo transcurrido (siempre en movimiento), el tiempo restante
+estimado y **Cancelar**. La tabla de resultados tiene una fila por elemento —el registro del caso, cada ejecución, cada
+archivo de evidencia recalculado— con su resultado (ok, atención, problema) y sus códigos de hallazgo. **Abrir
+informe** abre la página de estadísticas en su idioma; **Abrir carpeta de la ejecución** abre
+`<case>/runs/rv-hub/<RUN-ID>`.
+
+## Qué registra la aplicación
+
+Cada acción se escribe, con su hora (`at_utc`), en el log de sesión del hub
+(`%LOCALAPPDATA%\Rakvor\RV Hub\logs\<SESSION-ID>\audit.jsonl`, una cadena de hashes). Las opciones de Verificar van
+también al log de auditoría de la propia ejecución de verificación, como en todas las herramientas Rakvor.
+
+| Acción | Se registra como |
+| --- | --- |
+| Cambiar de pestaña / de idioma de la interfaz | `ui_tab_selected`, `ui_interface_language_changed` |
+| Actualizar las herramientas, añadir / quitar una carpeta | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed` |
+| Abrir | `ui_launch_clicked`, luego el `tool_launched` del núcleo (herramienta, versión, SHA-256 del exe, firma, caso, pid) |
+| Confirmar una herramienta no fiable | `ui_launch_untrusted_confirmed`, luego el `tool_untrusted_confirmed` del núcleo |
+| Confirmar una apertura sin caso / cancelar el diálogo | `ui_launch_without_case_confirmed`, `ui_launch_cancelled` |
+| Abrir / actualizar / cerrar un caso, crear un caso | `ui_case_opened`, `ui_case_refreshed`, `ui_case_closed`, `ui_create_case_clicked` |
+| Fijar la carpeta de evidencia en la pestaña Caso | `ui_case_evidence_dir_changed` (y `ui_evidence_dir_changed` en la siguiente ejecución de verificación) |
+| Cambiar una opción de Verificar | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
+| Iniciar / cancelar una verificación | `ui_verify_started` (+ `ui_start_clicked` en la ejecución), `ui_cancel_clicked` |
+| Abrir el informe / la carpeta de la ejecución | `ui_report_opened`, `ui_run_folder_opened` |
+| Instalar o actualizar una herramienta, actualizar el hub | `ui_install_clicked`, luego los pasos `install_*` del núcleo (URL, tamaño, SHA-256, coincidencia de la suma, firma, pid, código de salida, limpieza); `install_handed_over`, `hub_closing_for_update`; `install_left_running` cuando la ventana se cierra durante el instalador de una herramienta |
+
+## Ajustes
+
+Las carpetas añadidas, los casos recientes y el idioma de la interfaz se guardan en `settings.json` en la carpeta de
+datos del hub (`%LOCALAPPDATA%\Rakvor\RV Hub`; se cambia con `RV_HUB_DATA_DIR`). Cuando esa carpeta no se puede
+escribir, se usa en su lugar una carpeta del directorio temporal y la ventana lo dice; cuando ninguna se puede
+escribir, los ajustes duran solo la sesión. Cuando no se puede crear ningún log de sesión, la apertura de herramientas
+se desactiva (debe quedar auditada).
+
+## Mismos resultados que la línea de comandos
+
+La pestaña Verificar llama al mismo motor que `rv-hub verify`; `environment.json` registra `"frontend": "gui"`.

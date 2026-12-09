@@ -13,6 +13,8 @@ flowchart LR
   A --> T[timestamp]
   A --> V[verify-case]
   A --> DS[describe]
+  A --> IN[install]
+  IN --> S
   T --> E
   B --> K[(CASE folder)]
   B --> E[(runs/rv-hub/RUN-ID)]
@@ -47,6 +49,8 @@ Commands:
   tools         List the installed Rakvor tools with their version, source and signature status
   case          Read-only summary of a case folder: evidence, runs, findings, problems, next steps
   launch        Open a tool's desktop app on a case folder (refused for a tool not signed by Rakvor)
+  install       Install or update a Rakvor tool, or RV Hub itself, from its signed release (checksum
+                and Rakvor signature checked before the installer starts)
   verify-log    Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, and
                 truncation
   self-test     Check every hash algorithm against known-answer test vectors
@@ -507,7 +511,9 @@ Usage: rv-hub launch [OPTIONS] --case-dir <DIR> <TOOL>
 Arguments:
   <TOOL>
           The tool to open: rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth,
-          rv-timeline or rv-triage (or another rv-* tool found in an added folder). Required.
+          rv-avauth, rv-timeline, rv-report or rv-triage (or another rv-* tool found in an added
+          folder).
+          Required.
           rv-triage (role collection) runs on the machine being collected: it opens with no
           arguments, never on the case (the case folder is recorded as not passed).
           
@@ -577,6 +583,108 @@ FORENSIC NOTES:
     start; a swap in the short window after that last hash is not excluded.
 ```
 
+## rv-hub install
+
+```text
+Install or update a Rakvor tool, or RV Hub itself, from its signed release (checksum and Rakvor
+signature checked before the installer starts)
+
+Usage: rv-hub install [OPTIONS] <TOOL>
+
+Arguments:
+  <TOOL>
+          The tool to install or update: rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf,
+          rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report, or rv-hub (RV Hub itself).
+          Required.
+          
+          Default: none. Example: rv-timeline
+
+Options:
+      --download-only
+          Download and verify the installer (SHA256SUMS and Rakvor signature) but do not start it:
+          the verified installer stays in its download folder, whose path is printed. It is
+          verified now, not when you start it later.
+          
+          Default: off (the installer starts once both checks pass). Example: --download-only
+
+      --reinstall
+          Install even when the installed version is already the latest release, or newer (a
+          reinstall or a downgrade). Without it the command does nothing then (exit 0).
+          
+          Default: off. Example: --reinstall
+
+  -a, --actor <NAME>
+          Name written in the hub's session log.
+          
+          Default: the operating-system user name. Example: --actor "Ana Ruiz"
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+STEPS:
+  1. The release check gives the latest version X.Y.Z of TOOL (as `update-check` does). When
+     the installed version is X.Y.Z or newer, nothing is done (exit 0) unless --reinstall.
+  2. SHA256SUMS and TOOL-X.Y.Z-windows-x64-setup.exe are downloaded from
+     https://github.com/Panacota96/TOOL/releases/download/vX.Y.Z/ (HTTPS only; the
+     redirect is followed only to GitHub's asset store, release-assets.githubusercontent.com
+     or objects.githubusercontent.com; size limit; timeout) into a new, empty folder
+     %TEMP%\rv-hub-install-TOOL-<ID>.
+  3. The installer's SHA-256 must equal its line in SHA256SUMS (no line, or another
+     digest: refused, exit 3).
+  4. The installer is locked against changes (Windows), hashed again, and its Authenticode
+     signature must chain to the pinned Rakvor root (otherwise refused, exit 3; on other
+     systems the signature cannot be checked, so the installer is always refused).
+  5. The installer starts interactively: you read and accept the licence yourself. The
+     installers are per-user and need no administrator rights. The command waits for it,
+     records its exit code and deletes the download folder.
+  For rv-hub itself the command ends as soon as the installer has started, so that the
+  installer can replace rv-hub.exe; that download folder is deleted by a later install.
+
+SENDS:
+  The release check (one HTTPS GET of the public latest-release page) and the two downloads,
+  with User-Agent: rv-hub/<version> and nothing else: no case, evidence, examiner or machine
+  data. No case or evidence folder is read or written.
+
+AUDIT:
+  Every step is written to the hub's session log: install_requested, install_downloaded (URL,
+  bytes, SHA-256, for SHA256SUMS and the installer), install_checksum_checked (expected,
+  actual, matches), install_signature_checked (status), install_launched (pid),
+  install_finished (exit code), install_cleaned; install_refused or install_failed with the
+  reason when it stops. Each step is recorded before the next one: when the session log
+  cannot be written, nothing more is downloaded or started (exit 1). For rv-hub,
+  install_handed_over says that the installer was left running (its exit code is not
+  recorded) and that its download folder is deleted by a later install after 24 h.
+
+LIMITS:
+  One download, redirects included, has 15 minutes in total. With --download-only the
+  installer is verified when it is downloaded, not when you start it later. The checks show
+  that the installer is the file listed in that release's SHA256SUMS and that Rakvor signed
+  it; they do not show which tool or version it is, nor that the release itself is sound (a
+  compromised GitHub account or signing key passes both). Revocation of the signing
+  certificate is not checked, and the lock covers setup.exe, not the setup files it unpacks.
+
+OFF SWITCH:
+  RV_NO_UPDATE_CHECK=1 (any value but empty or 0), or the file update-check-off in
+  %APPDATA%\Rakvor, turns this command off too: nothing is contacted (exit 1).
+
+EXAMPLES:
+  Install RV Timeline, or update it to the latest release:
+    rv-hub install rv-timeline
+  Download and verify the RV Hub installer without starting it:
+    rv-hub install rv-hub --download-only
+
+EXIT CODES:
+  0  The installer ended successfully (or, with --download-only, it was downloaded and
+     verified; for rv-hub, it was started), or nothing was needed: the installed version is
+     already the latest release or newer (use --reinstall).
+  1  Runtime error: the release check is turned off, the network or a download failed, the
+     download folder could not be written, the installer could not start, or it was
+     cancelled or failed (its exit code is printed).
+  2  Usage error: TOOL is not a Rakvor tool RV Hub installs.
+  3  Refused: SHA256SUMS has no line for the installer or another digest, or the installer
+     is not signed under the Rakvor root. Nothing was started; the download was deleted.
+```
+
 ## rv-hub verify-log
 
 ```text
@@ -588,7 +696,7 @@ Arguments:
   <LOG>
           Path to audit.jsonl, or to the run's log folder that contains it.
           
-          Example: rakvor-out/logs/20261019T101500Z-a1b2c3
+          Example: E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
 
 Options:
       --tsa-ca <PEM>
@@ -635,10 +743,16 @@ CHECKS:
     with the reason. Output: "outputs: N verified of M recorded (algorithms)".
 
 EXAMPLES:
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3/audit.jsonl
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3
-  rv-hub verify-log E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
-  rv-hub verify-log rakvor-out/logs/20261019T101500Z-a1b2c3 --tsa-ca digicert-tsa-roots.pem
+  Verify an rv-hub verify run (its log folder in the case, or the audit.jsonl in it):
+    rv-hub verify-log E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
+    rv-hub verify-log E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs\audit.jsonl
+  Verify a hub session log (tools, case, launch) in the hub's data folder:
+    rv-hub verify-log "%LOCALAPPDATA%\Rakvor\RV Hub\logs\20261019T101500Z-a1b2c3"
+  From the run folder (cd E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3), also check the
+  TSA certificate chain against the TSA's own root certificates:
+    rv-hub verify-log logs --tsa-ca digicert-tsa-roots.pem
+  An intact log prints "OK  <N> entries, chain intact", then the timestamp, truncation and
+  outputs lines; an altered one prints BROKEN and one line per problem (exit code 3).
 
 EXIT CODES:
   0  The chain is intact and agrees with its timestamps and case record (if any), and every
@@ -663,7 +777,8 @@ Options:
           Print help (see a summary with '-h')
 
 EXAMPLES:
-  rv-hub self-test
+  Check this build before casework (one PASS or FAIL line per algorithm):
+    rv-hub self-test
 
 EXIT CODES:
   0  All algorithms give the published answer for the input "abc".
@@ -681,7 +796,7 @@ Arguments:
   <LOG>
           The run's log folder (or its audit.jsonl).
           
-          Example: rakvor-out/logs/20261019T101500Z-a1b2c3
+          Example: E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
 
 Options:
       --tsa-url <URL>
@@ -698,8 +813,13 @@ Options:
           Print help (see a summary with '-h')
 
 EXAMPLES:
-  rv-hub timestamp rakvor-out/logs/20261019T101500Z-a1b2c3
-  rv-hub timestamp rakvor-out/logs/20261019T101500Z-a1b2c3 --tsa-url https://freetsa.org/tsr
+  The verify run was offline (timestamp_pending): add the timestamp once the network is back:
+    rv-hub timestamp E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3\logs
+  From the run folder (cd E:\CASE-014\runs\rv-hub\20261019T101500Z-a1b2c3): another RFC
+  3161 authority, or the examiner named in the new audit entry:
+    rv-hub timestamp logs --tsa-url https://freetsa.org/tsr
+    rv-hub timestamp logs --actor "Ana Ruiz"
+  Success prints "OK  timestamp <TIME> by <TSA> covers entry #<N>"; then run verify-log.
 
 EXIT CODES:
   0  Timestamp obtained and logged.
@@ -742,8 +862,13 @@ CHECKS:
     and its digests are compared with the registry (the latest registration of a path).
 
 EXAMPLES:
-  rv-hub verify-case E:\CASE-014
-  rv-hub verify-case E:\CASE-014 --rehash
+  Check the case log, the registry and every run of the case (every Rakvor tool's runs):
+    rv-hub verify-case E:\CASE-014
+  Also read every registered item again and compare it with the registry:
+    rv-hub verify-case E:\CASE-014 --rehash
+  An intact case prints "OK  case <ID>: ..." and an outputs line; a failed check prints
+  BROKEN and one line per problem (exit code 3). For the full verification with a report and
+  the cross-check, use `rv-hub verify --case-dir <CASE>`.
 
 EXIT CODES:
   0  The case folder is intact (warnings, e.g. a run still in progress or an item not
@@ -781,8 +906,10 @@ OFF SWITCH:
   %APPDATA%\Rakvor (RV Hub's setting), turns the check off for every Rakvor tool.
 
 EXAMPLES:
-  rv-hub update-check
-  rv-hub update-check --json
+  Ask whether a newer release of RV Hub is published (one line):
+    rv-hub update-check
+  The same answer as JSON, for scripts:
+    rv-hub update-check --json
 
 EXIT CODES:
   0  This is the latest release, or the check is turned off.
@@ -814,7 +941,8 @@ DESCRIPTION:
   gui_exe, exit_codes. Nothing is read or written; no session log is created.
 
 EXAMPLES:
-  rv-hub describe --json
+  Print the description that RV Hub reads from every tool, for itself:
+    rv-hub describe --json
 
 EXIT CODES:
   0  The description was printed.

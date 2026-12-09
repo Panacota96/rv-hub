@@ -1,0 +1,140 @@
+> La version de référence est la version anglaise ([usage-gui.md](usage-gui.md)) ; cette traduction la suit.
+
+# Utiliser l'application de bureau (Windows 10/11)
+
+Lancez **RV Hub** depuis le menu Démarrer (« Rakvor ») ou double-cliquez sur `rv-hub-gui.exe` (zip portable).
+L'application fonctionne aussi sur des machines virtuelles sans pilote graphique (rendu logiciel).
+`rv-hub-gui.exe --case-dir E:\CASE-014`, ou un dossier d'affaire déposé sur l'icône, ouvre cette affaire au démarrage.
+
+Une fenêtre, trois onglets : **Outils** (quels outils Rakvor sont installés et dignes de confiance), **Dossier** (ce
+qui a été fait et ce qui reste à faire) et **Vérifier** (vérification de toute l'affaire). La langue de l'interface
+(English, Español, Français) se choisit en haut à droite et change tous les libellés d'un coup ; elle est indépendante
+de la langue des rapports. Ce que fait chaque bouton et ce qu'il écrit, tâche par tâche :
+[quick-guide.fr.md](quick-guide.fr.md).
+
+```mermaid
+flowchart LR
+    T["Tools<br/>cards · signature badges · Launch"] -->|Launch on the open case| X[["tool GUI --case-dir CASE"]]
+    C["Case<br/>open / create · evidence · runs · suggestions"] -->|one-click suggestion| X
+    C -->|Create case| H[["rv-hashinv GUI --case-dir EMPTY"]]
+    V["Verify<br/>options · progress · results"] -->|writes only runs/rv-hub/RUN-ID| K[("case folder")]
+    X --> K
+    H --> K
+    K -->|Refresh, or window regains focus| C
+```
+
+## Outils
+
+![Onglet Outils](images/hub-tools.png)
+
+Une fiche par outil trouvé dans les programmes installés, `%LOCALAPPDATA%\Programs\Rakvor`, le `PATH` et les dossiers
+que vous ajoutez. Un outil connu (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth,
+rv-avauth, rv-timeline, rv-report) qui n'est pas trouvé est affiché grisé comme *non installé*. La fiche de RV Triage
+porte la mention *collecte — s'exécute sur la machine suspecte* : son bouton Lancer l'ouvre sans argument, jamais sur
+l'affaire ouverte (il s'exécute sur la machine collectée, depuis un support amovible ; enregistrez son paquet avec
+RV HashInv). Chaque fiche montre la version, où l'outil a été trouvé, le chemin d'installation et le badge de signature
+de l'exécutable de la GUI :
+
+| Badge | Signification | Lancement |
+| --- | --- | --- |
+| vert **Signé Rakvor** | signature Authenticode valide qui remonte à la racine Rakvor | démarre aussitôt |
+| orange **Non signé** | pas de signature (par ex. une version de développement) | demande d'abord, en indiquant le risque |
+| rouge **Signé par une autre racine** | signé, mais pas publié par Rakvor | demande d'abord, en indiquant le risque |
+| rouge **Signature invalide** | modifié après la signature, ou endommagé | demande d'abord, en indiquant le risque |
+| gris **Signature non vérifiée** | pas Windows, ou le fichier n'a pas pu être contrôlé | demande d'abord, en indiquant le risque |
+
+**Lancer** ouvre l'outil sur l'affaire ouverte (`--case-dir`). Sans affaire ouverte, il l'ouvre sans affaire, après
+avoir demandé. RV Triage (collecte) s'ouvre toujours sans argument, même avec une affaire ouverte. L'exécutable est
+haché et sa signature recontrôlée au lancement ; s'il a changé depuis l'établissement de la liste, la question est
+reposée ou le lancement est refusé (actualisez la liste).
+
+**Dossiers portables** : un champ texte, *Parcourir…* (Windows) et **Ajouter** ajoutent par ex. une version
+décompressée sur une clé USB, **Retirer** en retire un ; **Actualiser** cherche à nouveau. Les dossiers ajoutés sont
+mémorisés. **Rechercher les nouvelles versions (tous les outils Rakvor)** demande à github.com la dernière version de
+chaque outil ; la vérification elle-même ne télécharge rien (les boutons d'installation et de mise à jour ci-dessous
+ne téléchargent qu'au clic).
+
+**Installer la dernière** (un outil non installé) et **Mettre à jour vers X.Y.Z** (une version plus récente a été
+trouvée) téléchargent depuis github.com l'installateur de la version et `SHA256SUMS`, vérifient le SHA-256 et la
+signature Rakvor, puis ouvrent l'installateur pour que vous le suiviez ; la liste est actualisée à la fin. **Mettre à
+jour RV Hub**, à côté de la ligne de nouvelle version en haut, fait de même pour le hub puis ferme le hub pour que
+l'installateur puisse le remplacer. Ces boutons sont masqués quand la vérification des versions est désactivée. Les
+contrôles sont dans [usage.fr.md](usage.fr.md) (2.7).
+
+## Dossier
+
+![Onglet Dossier](images/hub-case.png)
+
+- **Ouvrir** un dossier d'affaire (le dossier avec `case.json`) : saisissez-le ou collez-le, utilisez *Parcourir…*,
+  choisissez une des affaires **Récents**, ou déposez le dossier sur la fenêtre.
+- **Créer un dossier** lance rv-hashinv sur un dossier vide (ou nouveau) : l'outil d'enregistrement crée `case.json`.
+  RV Hub n'écrit jamais `case.json` lui-même.
+- L'en-tête affiche l'identifiant de l'affaire, la juridiction (fiche de possession) et un contrôle rapide de la chaîne
+  du journal de l'affaire.
+- **Scellés** : identifiant, fichier, taille et les outils dont les exécutions ont examiné chaque élément. Une affaire
+  encore sans scellé ajoute « Collecté avec RV Triage ? Enregistrez le dossier de son paquet avec RV HashInv. »
+- **Exécutions** : outil, identifiant d'exécution, heure (UTC), constats Haut / Moyen / Bas / Info, horodatage
+  (obtenu, en attente, désactivé) et état.
+- **Constats par gravité** sur toutes les exécutions, et tout **problème** rencontré à la lecture du dossier.
+- **Copies des scellés dans** (facultatif) : le dossier où sont maintenant les scellés, quand ils ne sont plus à leur
+  chemin enregistré. Les suggestions qui dépendent du contenu d'un fichier (un `.txt` qui est un export WhatsApp, un
+  fichier dont le contenu est un PDF, une image ou un courriel, un `.msg` Outlook dont la classe de message indique un
+  courriel ou Teams) l'y cherchent par nom de fichier, comme `rv-hub case --evidence-dir`. C'est la même valeur que le
+  dossier de recalcul de l'onglet Vérifier ; un dossier qui n'existe pas est refusé.
+- **Étapes suivantes suggérées**, chacune avec sa raison et un bouton qui ouvre en un clic l'outil suggéré sur
+  l'affaire. RV Timeline est suggéré quand des exécutions de deux outils ou plus sont terminées et que l'affaire n'a pas
+  de chronologie plus récente qu'elles (dans la capture il n'est pas installé, donc la ligne le dit au lieu d'offrir le
+  bouton).
+
+La vue est en lecture seule : rien n'est modifié dans le dossier de l'affaire. Elle est relue avec **Actualiser** et
+chaque fois que la fenêtre reprend le focus (par exemple après la fermeture d'un outil qui a ajouté une exécution).
+
+## Vérifier
+
+Les options de `rv-hub verify` : le dossier de l'affaire (suit l'affaire ouverte), *recalculer l'empreinte des scellés
+enregistrés* (avec un dossier facultatif où sont maintenant les copies, partagé avec l'onglet Dossier), le contrôle
+croisé (demander à l'outil installé et signé par Rakvor de chaque exécution de vérifier aussi ses journaux), l'**AC de
+l'horodatage** (`--tsa-ca` : racines PEM ou DER ; avec elle, le jeton d'horodatage de chaque exécution est aussi
+contrôlé pour une chaîne de certificats de la TSA jusqu'à ces racines au genTime du jeton ; sans elle, la signature de
+la TSA est contrôlée et la chaîne est indiquée comme non contrôlée ; un paquet illisible est refusé avant le début de
+l'exécution), 1 ou 2 algorithmes d'empreinte, la langue des rapports, l'expert et la référence de l'affaire, et la
+section confiance (horodatage, certificat de signature des PDF et mot de passe — en mémoire seulement — et la fiche de
+possession).
+
+**Lancer la vérification** affiche la progression, le temps écoulé (toujours en mouvement), le temps restant estimé et
+**Annuler**. Le tableau des résultats a une ligne par élément — le journal de l'affaire, chaque exécution, chaque
+fichier de scellé recalculé — avec son résultat (ok, attention, problème) et ses codes de constat. **Ouvrir le
+rapport** ouvre la page de statistiques dans votre langue ; **Ouvrir le dossier de l'exécution** ouvre
+`<case>/runs/rv-hub/<RUN-ID>`.
+
+## Ce que l'application enregistre
+
+Chaque action est écrite, avec son heure (`at_utc`), dans le journal de session du hub
+(`%LOCALAPPDATA%\Rakvor\RV Hub\logs\<SESSION-ID>\audit.jsonl`, une chaîne d'empreintes). Les options de Vérifier vont
+aussi dans le journal d'audit de l'exécution de vérification elle-même, comme dans chaque outil Rakvor.
+
+| Action | Journalisée comme |
+| --- | --- |
+| Changer d'onglet / de langue de l'interface | `ui_tab_selected`, `ui_interface_language_changed` |
+| Actualiser les outils, ajouter / retirer un dossier | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed` |
+| Lancer | `ui_launch_clicked`, puis le `tool_launched` du cœur (outil, version, SHA-256 de l'exe, signature, affaire, pid) |
+| Confirmer un outil non fiable | `ui_launch_untrusted_confirmed`, puis le `tool_untrusted_confirmed` du cœur |
+| Confirmer un lancement sans affaire / annuler le dialogue | `ui_launch_without_case_confirmed`, `ui_launch_cancelled` |
+| Ouvrir / actualiser / fermer une affaire, créer une affaire | `ui_case_opened`, `ui_case_refreshed`, `ui_case_closed`, `ui_create_case_clicked` |
+| Régler le dossier des scellés dans l'onglet Dossier | `ui_case_evidence_dir_changed` (et `ui_evidence_dir_changed` dans la vérification suivante) |
+| Changer une option de Vérifier | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
+| Lancer / annuler une vérification | `ui_verify_started` (+ `ui_start_clicked` dans l'exécution), `ui_cancel_clicked` |
+| Ouvrir le rapport / le dossier de l'exécution | `ui_report_opened`, `ui_run_folder_opened` |
+| Installer ou mettre à jour un outil, mettre à jour le hub | `ui_install_clicked`, puis les étapes `install_*` du cœur (URL, taille, SHA-256, correspondance de la somme, signature, pid, code de sortie, nettoyage) ; `install_handed_over`, `hub_closing_for_update` ; `install_left_running` quand la fenêtre se ferme pendant l'installateur d'un outil |
+
+## Réglages
+
+Les dossiers ajoutés, les affaires récentes et la langue de l'interface sont enregistrés dans `settings.json` dans le
+dossier de données du hub (`%LOCALAPPDATA%\Rakvor\RV Hub` ; à changer avec `RV_HUB_DATA_DIR`). Quand ce dossier ne peut
+pas être écrit, un dossier du répertoire temporaire est utilisé et la fenêtre le dit ; quand aucun ne peut l'être, les
+réglages ne durent que la session. Quand aucun journal de session ne peut être créé, le lancement des outils est
+désactivé (il doit être audité).
+
+## Mêmes résultats que la ligne de commande
+
+L'onglet Vérifier appelle le même moteur que `rv-hub verify` ; `environment.json` enregistre `"frontend": "gui"`.

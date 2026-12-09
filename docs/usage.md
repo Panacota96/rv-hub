@@ -4,6 +4,7 @@ This is the end-to-end guide for an examiner using RV Hub. It walks through one 
 the case, launching the tools, reading the dashboard, verifying the whole case, and reading the result. Option
 lists are not repeated here:
 
+- the six common tasks in short, every GUI button and the exit codes: [quick-guide.md](quick-guide.md);
 - every command, option, default, example and exit code: [usage-cli.md](usage-cli.md) (generated from `--help`);
 - the desktop app, tab by tab: [usage-gui.md](usage-gui.md);
 - what the hub reads and writes in a case: [case-folder.md](case-folder.md);
@@ -70,8 +71,7 @@ next to the case, not inside it: the hub never adds files to a case outside its 
 either).
 
 A portable copy on a USB stick: `rv-hub tools --add-folder E:\rakvor-portable` (for this call; `verify` takes the
-same option for its cross-check), or *Tools → Add a
-portable folder* in the GUI (remembered).
+same option for its cross-check), or *Tools → Portable folders* in the GUI (remembered).
 
 ### 2.2 Create the case (intake)
 
@@ -206,6 +206,64 @@ line. When the run's own tool is a release whose `verify-log` does not re-hash o
 run also gets `TOOL_VERIFY_DISAGREES`, and its reason and the cross-check fact say why (`RV Hub found 1 recorded
 output changed (reports/statistics.json); this release of the tool does not re-hash the outputs its audit log
 records (no "outputs:" line in its verify-log), so its "intact" covers the log only`).
+
+### 2.7 Install or update a tool from RV Hub
+
+A tool that is not installed, or that has a newer release, can be installed from the hub: **Install latest** or
+**Update to X.Y.Z** on its card, **Update RV Hub** next to the new-release line, or `rv-hub install <TOOL>` on the
+command line. The hub never trusts the download by itself: the installer must match the release's `SHA256SUMS` and
+be signed under the Rakvor root, otherwise nothing is started.
+
+```mermaid
+flowchart TD
+    A["Install latest / Update to X.Y.Z<br/>rv-hub install TOOL"] --> OFF{"release check<br/>turned off?"}
+    OFF -- yes --> STOP["nothing contacted"]
+    OFF -- no --> V["latest version X.Y.Z<br/>(release check)"]
+    V --> S["GET SHA256SUMS<br/>github.com/Panacota96/TOOL/releases/download/vX.Y.Z"]
+    S --> L{"line for<br/>TOOL-X.Y.Z-windows-x64-setup.exe?"}
+    L -- no --> R["install_refused<br/>download folder deleted"]
+    L -- yes --> D["GET the installer into a new empty<br/>%TEMP%\rv-hub-install-TOOL-ID"]
+    D --> H{"SHA-256 matches?"}
+    H -- no --> R
+    H -- yes --> SIG{"signed under the<br/>Rakvor root?"}
+    SIG -- no --> R
+    SIG -- yes --> RUN["installer opens: you accept the licence<br/>(per-user, no administrator rights)"]
+    RUN --> E["exit code recorded, folder deleted,<br/>tool list refreshed"]
+    RUN -. "rv-hub itself" .-> Q["RV Hub closes so the installer can replace it"]
+```
+
+```powershell
+rv-hub install rv-timeline                    # install, or update to the latest release
+rv-hub install rv-hub --download-only         # fetch and verify only; prints the installer's path
+```
+
+Each step is in the hub's session log (`install_requested`, `install_downloaded` with URL, size and SHA-256,
+`install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` with the exit code,
+`install_cleaned`, or `install_refused` / `install_failed` with the reason). The downloads go to a new folder under
+the system temporary folder only; no case or evidence folder is touched. The off switch of the release check
+(`RV_NO_UPDATE_CHECK=1`, or *Check for new releases* unticked) also removes the buttons and turns the command off.
+Exit codes of `install`: 0 installed (or verified with `--download-only`), 1 turned off, download failed or
+installer cancelled, 2 a tool the hub does not install, 3 refused (checksum or signature).
+
+Limits, by design. Each step is recorded before the next one: when the session log cannot be written, the
+install stops before the next download or the start (exit 1). **Update RV Hub** is disabled while a verification
+runs (updating closes the hub); if one started during the download, the hub stays open after starting the
+installer and asks you to close it later. When the hub closes for its own update it first writes
+`install_handed_over`: the installer is left running, its exit code is not recorded, and its download folder is
+deleted by a later install once older than 24 h. Closing the window while a tool's installer is open writes
+`install_left_running` for the same reasons. One download, redirects included, has 15 minutes in total. With
+`--download-only` the installer is verified when it is downloaded, not when you start it later: start it soon, or
+run the command again.
+
+What a pass shows, and what it does not. A pass shows that the installer is the file listed in that release's
+`SHA256SUMS` and that it is signed under the Rakvor root. The signature shows that Rakvor signed it, not which tool
+or version it holds (the version comes from the release check and the file name). It does not prove that the
+release itself is sound: `SHA256SUMS` comes from the same release, so whoever controls the GitHub account or the
+signing key passes both checks. The checks protect against the network, the download servers and a changed
+file. A tool already at the latest release (or newer) is not installed again: the buttons are not shown, and
+`rv-hub install` does nothing without `--reinstall`. Revocation of the signing certificate is not checked (as for
+every signature check of the hub), and the lock covers the downloaded `setup.exe`, not the temporary setup files
+that it unpacks itself.
 
 ## 3. Interpreting each finding
 

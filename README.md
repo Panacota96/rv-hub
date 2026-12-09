@@ -2,6 +2,8 @@
 
 # RV Hub
 
+**English** · [Español](README.es.md) · [Français](README.fr.md)
+
 <!-- forge:description -->
 **Main app for the Rakvor tools.** Finds the installed tools, checks their signatures, launches them on a case folder, shows the case at a glance and verifies the whole case.
 <!-- /forge:description -->
@@ -13,7 +15,7 @@
 RV Hub is the one window an examiner opens first. The ten Rakvor tools stay separate, separately signed
 programs; the hub sits beside them and does five things:
 
-1. **Finds** the installed tools (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth, rv-timeline), with their
+1. **Finds** the installed tools (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf, rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report), with their
    version and the SHA-256 of each executable.
 2. **Checks** each tool's Authenticode signature, and that its certificate chain ends at the Rakvor root bundled in
    the hub (Windows).
@@ -68,7 +70,7 @@ flowchart LR
 
 | It does | It does not |
 | --- | --- |
-| List every Rakvor tool it finds, with version, source, folder and the SHA-256 of each executable | Install, update or download tools (no network in v1; the Rakvor Suite installer is planned, [rv-hub#2](https://github.com/Panacota96/rv-hub/issues/2)) |
+| List every Rakvor tool it finds, with version, source, folder and the SHA-256 of each executable | Install, update or download tools (it only reports new releases, notify only; the Rakvor Suite installer is planned, [rv-hub#2](https://github.com/Panacota96/rv-hub/issues/2)) |
 | Check each executable's Authenticode signature and pin its chain to the bundled Rakvor root (Windows) | Check signatures on Linux or macOS: there the status is *not checked*, which is not a valid signature |
 | Never run `describe` on an executable signed under another root, unsigned or with a broken signature; launch such a tool only after you confirm, and record that confirmation first | Make an untrusted build trustworthy: a confirmed launch is recorded as untrusted |
 | Open a tool's desktop app on a case folder | Analyse evidence itself: analysis is the tools' job |
@@ -81,7 +83,7 @@ flowchart LR
 
 | Tool | Role | Accepts (built-in table) | Repository |
 | --- | --- | --- | --- |
-| **rv-triage** | collection: runs from removable media on the suspect Windows machine and collects volatile data, registry hives, event logs, prefetch, browser history and scheduled tasks into a hashed, audit-logged package, which rv-hashinv then registers in the lab (not released yet) | nothing: no case folder, no evidence file; never suggested, never opened on a case | Panacota96/rv-triage |
+| **rv-triage** | collection: runs from removable media on the suspect Windows machine and collects volatile data, registry hives, event logs, prefetch, browser history and scheduled tasks into a hashed, audit-logged package, which rv-hashinv then registers in the lab | nothing: no case folder, no evidence file; never suggested, never opened on a case | Panacota96/rv-triage |
 | **rv-hashinv** | intake: registers evidence as `E0001`, `E0002`, …; creates the case | any file | [Panacota96/rv-hashinv](https://github.com/Panacota96/rv-hashinv) |
 | **rv-pdfauth** | analysis: PDF authenticity signals | `.pdf`, or content starting `%PDF-` | Panacota96/rv-pdfauth |
 | **rv-imgauth** | analysis: image authenticity (JPEG, PNG, HEIC, WebP) | image extensions, or JPEG / PNG / WebP / HEIC / HEIF magic bytes | [Panacota96/rv-imgauth](https://github.com/Panacota96/rv-imgauth) |
@@ -89,7 +91,7 @@ flowchart LR
 | **rv-certcheck** | analysis: certificates, CRLs, timestamp tokens, keys, CSRs | `.crt .cer .der .pem .p7b .p7c .p12 .pfx .crl .tsr .tst .key .csr`, or DER / PEM content | [Panacota96/rv-certcheck](https://github.com/Panacota96/rv-certcheck) |
 | **rv-mailauth** | analysis: email authenticity signals (.eml, Outlook .msg, .mbox) | `.eml .mbox .msg`, or a compound file (`.msg`) / a first line `From ` (mbox) | [Panacota96/rv-mailauth](https://github.com/Panacota96/rv-mailauth) |
 | **rv-avauth** | analysis: audio and video authenticity signals (MP4/MOV/M4A/3GP, WAV/BWF/RF64, Ogg/Opus, MP3) | those extensions, or ISO-BMFF `ftyp` / RIFF or RF64 `WAVE` / `OggS` / `ID3` magic bytes | [Panacota96/rv-avauth](https://github.com/Panacota96/rv-avauth) |
-| **rv-timeline** | analysis: one timeline of the case from the case log and every other tool's runs (`build --case-dir`; not released yet) | the case folder only (its `.json`/`.jsonl` files), never an evidence file | [Panacota96/rv-timeline](https://github.com/Panacota96/rv-timeline) |
+| **rv-timeline** | analysis: one timeline of the case from the case log and every other tool's runs (`build --case-dir`) | the case folder only (its `.json`/`.jsonl` files), never an evidence file | [Panacota96/rv-timeline](https://github.com/Panacota96/rv-timeline) |
 | **rv-report** | analysis: the expert report assembled from the case's verified runs (`assemble --case-dir`) | the case folder only, never an evidence file; never suggested for evidence, and its runs do not count toward the timeline suggestion | [Panacota96/rv-report](https://github.com/Panacota96/rv-report) |
 
 An Outlook `.msg` is accepted by both rv-mailauth and rv-rsmf: the case view reads its message class and suggests
@@ -181,6 +183,7 @@ rv-hub verify --case-dir D:\cases\CASE-2026-014 --rehash --evidence-dir F:\copie
 | 3 | at least one high-severity finding | an executable signed under another root, or with an invalid signature | refused: not Rakvor-signed (no `--yes-untrusted`), or the executable changed |
 | 130 | cancelled (partial reports written) | | |
 
+The six common tasks, step by step, and every button of the desktop app: [docs/quick-guide.md](docs/quick-guide.md).
 Every command, option and exit code: [docs/usage-cli.md](docs/usage-cli.md) (generated from `--help`). The
 end-to-end walkthrough: [docs/usage.md](docs/usage.md). A real sample case: [examples/](examples/README.md).
 
@@ -209,6 +212,7 @@ flowchart TB
 
 | Page | For |
 | --- | --- |
+| [docs/quick-guide.md](docs/quick-guide.md) | The six common tasks (tools, case summary, launch, verify, verify-log and verify-case, timestamp), every GUI button, exit codes |
 | [docs/usage.md](docs/usage.md) | End-to-end walkthrough: tools, case, launch, verify, reading the result, troubleshooting |
 | [docs/usage-gui.md](docs/usage-gui.md) | The desktop app, tab by tab |
 | [docs/usage-cli.md](docs/usage-cli.md) | Every command and option (generated from `--help`) |
@@ -222,6 +226,9 @@ flowchart TB
 | [docs/development.md](docs/development.md) | Building, testing, CI/CD and releasing |
 | [docs/adr/0001-language.md](docs/adr/0001-language.md) | Why Rust |
 
+The README, the quick guide, the usage guide, the desktop-app guide and the installation guide also exist in Spanish
+(`.es.md`) and French (`.fr.md`); the English pages are the reference.
+
 ## Project layout
 
 ```text
@@ -234,6 +241,7 @@ rv-hub/
 ├── schemas/       JSON Schemas: describe, hub-tools, hub-case, statistics and per-item reports
 ├── packaging/     Windows installer (Inno Setup) and the Rakvor code-signing root (signing/)
 ├── docs/          documentation (Mermaid diagrams render on GitHub)
+├── scripts/       docs checks (translations keep the shape of the English pages)
 ├── tests/         independent Python verifier, tampered-case generator, golden case
 ├── examples/      a real case folder made by the tools, expected findings and hashes
 └── .github/       CI and release workflows
