@@ -354,7 +354,7 @@
   },
   "ui": {
     "window_title": "RV Hub",
-    "audit_note": "Cada acción queda registrada en un log de auditoría a prueba de manipulación.",
+    "audit_note": "Cada acción queda registrada en un log de auditoría que permite detectar cualquier manipulación.",
     "evidence": "1. Carpeta del caso",
     "evidence_help": "Elija la carpeta del caso que desea verificar (la que contiene case.json). También puede arrastrarla a esta ventana. No se modifica nada en ella: RV Hub solo añade su propia ejecución.",
     "hashes": "2. Algoritmos de hash (elija 1 o 2)",

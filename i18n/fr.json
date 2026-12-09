@@ -354,7 +354,7 @@
   },
   "ui": {
     "window_title": "RV Hub",
-    "audit_note": "Chaque action est inscrite dans un journal d'audit infalsifiable.",
+    "audit_note": "Chaque action est inscrite dans un journal d'audit qui rend toute modification détectable.",
     "evidence": "1. Dossier de l'affaire",
     "evidence_help": "Choisissez le dossier de l'affaire à vérifier (celui qui contient case.json). Vous pouvez aussi le glisser sur cette fenêtre. Rien n'y est modifié : RV Hub n'y ajoute que sa propre exécution.",
     "hashes": "2. Algorithmes d'empreinte (1 ou 2)",
