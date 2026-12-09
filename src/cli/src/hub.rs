@@ -852,6 +852,10 @@ pub fn describe() -> Value {
 pub struct InstallArgs {
     pub tool: String,
     pub download_only: bool,
+    /// Install even when the installed version is the latest release or newer (a reinstall or a downgrade).
+    pub reinstall: bool,
+    /// The installed version of the tool (None: not installed, or not readable).
+    pub installed: Option<String>,
 }
 
 /// What `rv-hub install` needs from outside (real: HTTPS, the OS signature check, the system temp folder).
@@ -868,19 +872,17 @@ pub struct InstallEnv<'a> {
 /// `rv_hub_core::install`). Every step goes to the session log. Exit 0 installed (or downloaded and verified with
 /// --download-only), 1 runtime error (turned off, network, disk, installer failed or cancelled), 2 unknown tool,
 /// 3 refused (checksum or signature).
-pub fn install_cmd(a: &InstallArgs, env: &InstallEnv, session: &mut Session, w: &mut Out) -> u8 {
-    let mut audit_error: Option<String> = None;
-    let mut log = |action: &str, d: Value| {
-        if let Err(e) = session.record(action, d)
-            && audit_error.is_none()
-        {
-            audit_error = Some(e);
-        }
-    };
+pub fn install_cmd(
+    a: &InstallArgs,
+    env: &InstallEnv,
+    record: &mut dyn FnMut(&str, Value) -> Result<(), String>,
+    w: &mut Out,
+) -> u8 {
+    let mut log = |action: &str, d: Value| record(action, d);
     let version = match install::latest_for(&a.tool, env.off, env.fetcher) {
         Ok(v) => v,
         Err(e) => {
-            log(
+            let _ = log(
                 "install_failed",
                 json!({"tool": a.tool, "code": e.key(), "reason": e.to_string()}),
             );
@@ -894,11 +896,24 @@ pub fn install_cmd(a: &InstallArgs, env: &InstallEnv, session: &mut Session, w: 
             return e.exit_code();
         }
     };
+    if !a.reinstall && !install::needed(a.installed.as_deref(), &version) {
+        let inst = a.installed.clone().unwrap_or_default();
+        let _ = log(
+            "install_not_needed",
+            json!({"tool": a.tool, "installed": inst, "latest": version}),
+        );
+        w.line(&format!(
+            "{} {inst} is installed and the latest release is {version}: nothing to do (--reinstall installs {version} anyway)",
+            a.tool
+        ));
+        return EXIT_OK;
+    }
     w.line(&format!(
         "{} {version}: downloading {} and SHA256SUMS",
         a.tool,
         install::installer_name(&a.tool, &version)
     ));
+    // Every step before the start is recorded first; a session log that cannot be written stops it (exit 1).
     let mut p = match install::prepare(
         &a.tool,
         &version,
@@ -922,17 +937,19 @@ pub fn install_cmd(a: &InstallArgs, env: &InstallEnv, session: &mut Session, w: 
     if a.download_only || !env.can_start {
         p.lock = None;
         w.line(&format!(
-            "verified installer (not started): {}",
+            "verified installer (not started; verified now, not when you start it later): {}",
             p.installer.display()
         ));
-        log(
+        return match log(
             "install_download_kept",
             json!({"tool": p.tool, "version": p.version, "installer": p.installer.display().to_string()}),
-        );
-        return audit_error.map_or(EXIT_OK, |e| {
-            w.eline(&format!("error: {e}"));
-            EXIT_ERROR
-        });
+        ) {
+            Ok(()) => EXIT_OK,
+            Err(e) => {
+                w.eline(&format!("error: {}", install::InstallError::Audit(e)));
+                EXIT_ERROR
+            }
+        };
     }
     let child = match install::start(&mut p, &mut log) {
         Ok(c) => c,
@@ -945,19 +962,18 @@ pub fn install_cmd(a: &InstallArgs, env: &InstallEnv, session: &mut Session, w: 
     if p.tool == TOOL_NAME {
         // The hub's installer replaces this program: do not hold it open. The download folder is deleted by a
         // later install (rv_hub_core::install::clean_stale).
+        let r = log("install_handed_over", install::handed_over(&p, true));
         w.line("RV Hub's installer is open: follow it. This command ends now so the installer can replace it.");
-        return audit_error.map_or(EXIT_OK, |e| {
-            w.eline(&format!("error: {e}"));
-            EXIT_ERROR
-        });
+        return match r {
+            Ok(()) => EXIT_OK,
+            Err(e) => {
+                w.eline(&format!("error: {}", install::InstallError::Audit(e)));
+                EXIT_ERROR
+            }
+        };
     }
     w.line("installer started: follow it (accept the licence, choose the options)");
-    let code = install::wait_and_clean(p, child, env.temp_root, &mut log);
-    if let Some(e) = audit_error {
-        w.eline(&format!("error: {e}"));
-        return EXIT_ERROR;
-    }
-    match code {
+    match install::wait_and_clean(p, child, env.temp_root, &mut log) {
         Some(0) => {
             w.line(&format!("{} {version} installed", a.tool));
             EXIT_OK
@@ -1077,9 +1093,11 @@ mod install_tests {
             &InstallArgs {
                 tool: tool.into(),
                 download_only: true,
+                reinstall: false,
+                installed: None,
             },
             &env,
-            &mut s,
+            &mut |a, d| s.record(a, d).map(|_| ()),
             &mut Out {
                 out: &mut out,
                 err: &mut err,
@@ -1128,6 +1146,87 @@ mod install_tests {
         ] {
             assert!(actions.iter().any(|x| x == a), "{a} in {actions:?}");
         }
+    }
+
+    #[test]
+    fn the_same_or_an_older_release_needs_reinstall() {
+        let temp = tempfile::tempdir().unwrap();
+        let env = InstallEnv {
+            off: false,
+            temp_root: temp.path(),
+            fetcher: &Release { sums: sums() },
+            verifier: &StaticVerifier::always(SignatureStatus::SignedRakvor),
+            can_start: false,
+        };
+        let mut steps = vec![];
+        for (installed, reinstall, fetched) in [
+            ("0.3.3", false, false),
+            ("0.4.0", false, false),
+            ("0.3.2", false, true),
+            ("0.3.3", true, true),
+        ] {
+            let (mut out, mut err) = (vec![], vec![]);
+            let code = install_cmd(
+                &InstallArgs {
+                    tool: "rv-report".into(),
+                    download_only: true,
+                    reinstall,
+                    installed: Some(installed.into()),
+                },
+                &env,
+                &mut |a, _| {
+                    steps.push(a.to_string());
+                    Ok(())
+                },
+                &mut Out {
+                    out: &mut out,
+                    err: &mut err,
+                },
+            );
+            let out = String::from_utf8(out).unwrap();
+            assert_eq!(code, EXIT_OK, "{installed} {reinstall}");
+            assert_eq!(
+                out.contains("OK  SHA-256"),
+                fetched,
+                "{installed} {reinstall}: {out}"
+            );
+        }
+        assert_eq!(
+            steps.iter().filter(|a| *a == "install_not_needed").count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_session_log_that_cannot_be_written_stops_before_any_download() {
+        let temp = tempfile::tempdir().unwrap();
+        let env = InstallEnv {
+            off: false,
+            temp_root: temp.path(),
+            fetcher: &Release { sums: sums() },
+            verifier: &StaticVerifier::always(SignatureStatus::SignedRakvor),
+            can_start: false,
+        };
+        let (mut out, mut err) = (vec![], vec![]);
+        let code = install_cmd(
+            &InstallArgs {
+                tool: "rv-report".into(),
+                download_only: false,
+                reinstall: false,
+                installed: None,
+            },
+            &env,
+            &mut |_, _| Err("disk full".to_string()),
+            &mut Out {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        let err = String::from_utf8(err).unwrap();
+        assert_eq!(code, EXIT_ERROR);
+        assert!(err.contains("session log cannot be written"), "{err}");
+        assert!(!String::from_utf8(out).unwrap().contains("OK  SHA-256"));
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
     }
 
     #[test]

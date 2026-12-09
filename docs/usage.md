@@ -245,6 +245,26 @@ the system temporary folder only; no case or evidence folder is touched. The off
 Exit codes of `install`: 0 installed (or verified with `--download-only`), 1 turned off, download failed or
 installer cancelled, 2 a tool the hub does not install, 3 refused (checksum or signature).
 
+Limits, by design. Each step is recorded before the next one: when the session log cannot be written, the
+install stops before the next download or the start (exit 1). **Update RV Hub** is disabled while a verification
+runs (updating closes the hub); if one started during the download, the hub stays open after starting the
+installer and asks you to close it later. When the hub closes for its own update it first writes
+`install_handed_over`: the installer is left running, its exit code is not recorded, and its download folder is
+deleted by a later install once older than 24 h. Closing the window while a tool's installer is open writes
+`install_left_running` for the same reasons. One download, redirects included, has 15 minutes in total. With
+`--download-only` the installer is verified when it is downloaded, not when you start it later: start it soon, or
+run the command again.
+
+What a pass shows, and what it does not. A pass shows that the installer is the file listed in that release's
+`SHA256SUMS` and that it is signed under the Rakvor root. The signature shows that Rakvor signed it, not which tool
+or version it holds (the version comes from the release check and the file name). It does not prove that the
+release itself is sound: `SHA256SUMS` comes from the same release, so whoever controls the GitHub account or the
+signing key passes both checks. The checks protect against the network, the download servers and a changed
+file. A tool already at the latest release (or newer) is not installed again: the buttons are not shown, and
+`rv-hub install` does nothing without `--reinstall`. Revocation of the signing certificate is not checked (as for
+every signature check of the hub), and the lock covers the downloaded `setup.exe`, not the temporary setup files
+that it unpacks itself.
+
 ## 3. Interpreting each finding
 
 | Code | Severity | What to do |

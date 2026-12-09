@@ -259,6 +259,28 @@ versions* décoché) retire aussi les boutons et désactive la commande. Codes d
 vérifié avec `--download-only`), 1 désactivé, téléchargement échoué ou installateur annulé, 2 un outil que le hub
 n'installe pas, 3 refusé (somme de contrôle ou signature).
 
+Limites, voulues. Chaque étape est enregistrée avant la suivante : si le journal de session ne peut pas être écrit,
+l'installation s'arrête avant le téléchargement suivant ou le démarrage (sortie 1). **Mettre à jour RV Hub** est
+désactivé pendant une vérification (la mise à jour ferme le hub) ; si une vérification a commencé pendant le
+téléchargement, le hub reste ouvert après avoir démarré l'installateur et vous demande de le fermer plus tard. Quand
+le hub se ferme pour sa propre mise à jour, il écrit d'abord `install_handed_over` : l'installateur reste en cours,
+son code de sortie n'est pas enregistré, et son dossier de téléchargement est supprimé par une installation
+ultérieure au-delà de 24 h. Fermer la fenêtre pendant que l'installateur d'un outil est ouvert écrit
+`install_left_running` pour les mêmes raisons. Un téléchargement, redirections comprises, dispose de 15 minutes au
+total. Avec `--download-only`, l'installateur est vérifié au téléchargement, pas quand vous le démarrez plus tard :
+démarrez-le rapidement, ou relancez la commande.
+
+Ce que montre un contrôle réussi, et ce qu'il ne montre pas. Il montre que l'installateur est le fichier listé dans
+le `SHA256SUMS` de cette version et qu'il est signé sous la racine Rakvor. La signature montre que Rakvor l'a signé,
+pas quel outil ni quelle version il contient (la version vient de la vérification des versions et du nom du
+fichier). Il ne prouve pas que la version elle-même est saine : `SHA256SUMS` vient de la même version, donc
+quiconque contrôle le compte GitHub ou la clé de signature passe les deux contrôles. Les contrôles protègent contre
+le réseau, les serveurs de téléchargement et un fichier modifié. Un outil déjà à la dernière version (ou plus
+récent) n'est pas réinstallé : les boutons ne sont pas affichés, et `rv-hub install` ne fait rien sans
+`--reinstall`. La révocation du certificat de signature n'est pas vérifiée (comme pour tout contrôle de signature
+du hub), et le verrou couvre le `setup.exe` téléchargé, pas les fichiers d'installation temporaires qu'il
+décompresse lui-même.
+
 ## 3. Interpréter chaque constat
 
 | Code | Gravité | Que faire |

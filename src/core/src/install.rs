@@ -32,7 +32,7 @@ pub const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_SUMS_BYTES: u64 = 64 * 1024;
 /// Longest wait for the connection.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Longest wait for one whole download.
+/// Longest wait for one whole download, redirects included (one deadline for every hop).
 pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// Most redirects followed (GitHub sends one, to its asset store).
 pub const MAX_REDIRECTS: usize = 3;
@@ -72,6 +72,8 @@ pub enum InstallError {
     NotRakvorSigned { status: SignatureStatus },
     /// The installer could not be started.
     Launch(String),
+    /// The session log could not be written: the install stopped before the next step.
+    Audit(String),
 }
 
 impl InstallError {
@@ -87,6 +89,7 @@ impl InstallError {
             InstallError::ChecksumMismatch { .. } => "checksum_mismatch",
             InstallError::NotRakvorSigned { .. } => "not_rakvor_signed",
             InstallError::Launch(_) => "launch_failed",
+            InstallError::Audit(_) => "audit_failed",
         }
     }
 
@@ -150,6 +153,10 @@ impl std::fmt::Display for InstallError {
                 )
             }
             InstallError::Launch(e) => write!(f, "cannot start the installer: {e}"),
+            InstallError::Audit(e) => write!(
+                f,
+                "the session log cannot be written, so nothing more is done: {e}"
+            ),
         }
     }
 }
@@ -257,16 +264,26 @@ impl Fetcher for HttpsFetcher {
         let http: ureq::Agent = ureq::Agent::config_builder()
             .https_only(true)
             .timeout_connect(Some(CONNECT_TIMEOUT))
-            .timeout_global(Some(DOWNLOAD_TIMEOUT))
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
             .user_agent(&self.agent)
             .build()
             .into();
+        let deadline = std::time::Instant::now() + DOWNLOAD_TIMEOUT;
         let mut current = url.to_string();
         for _ in 0..=MAX_REDIRECTS {
-            let mut resp = http.get(&current).call().map_err(|e| {
+            let left = deadline
+                .checked_duration_since(std::time::Instant::now())
+                .filter(|d| !d.is_zero())
+                .ok_or_else(|| format!("no answer within {} s", DOWNLOAD_TIMEOUT.as_secs()))?;
+            let call = http
+                .get(&current)
+                .config()
+                .timeout_global(Some(left))
+                .build()
+                .call();
+            let mut resp = call.map_err(|e| {
                 format!("cannot reach {}: {e}", https_host(&current).unwrap_or("?"))
             })?;
             let status = resp.status();
@@ -327,8 +344,9 @@ pub struct Prepared {
     pub lock: Option<crate::launch::Locked>,
 }
 
-/// One audited step: `(action, details)`, for the session log.
-pub type Log<'a> = &'a mut dyn FnMut(&str, Value);
+/// One audited step: `(action, details)`, for the session log. An `Err` (the log cannot be written) stops the
+/// install before the next download or the start: nothing is done that the session log does not record.
+pub type Log<'a> = &'a mut dyn FnMut(&str, Value) -> Result<(), String>;
 
 /// Downloads and checks the installer of `tool` at `version` (see the module documentation). `off` is the off
 /// switch, `temp_root` the folder that receives the new download folder. On refusal or error the download folder
@@ -353,7 +371,7 @@ pub fn prepare(
         } else {
             "install_failed"
         };
-        log(
+        let _ = log(
             action,
             json!({"tool": tool, "version": version, "code": e.key(), "reason": e.to_string(),
                    "download_dir": dir.as_ref().map(|d| d.display().to_string()), "download_removed": removed}),
@@ -381,7 +399,8 @@ fn prepare_inner(
     log(
         "install_requested",
         json!({"tool": tool, "version": version, "file": file}),
-    );
+    )
+    .map_err(InstallError::Audit)?;
     clean_stale(temp_root);
     let sums_url = asset_url(tool, version, "SHA256SUMS");
     let sums = fetcher
@@ -391,7 +410,8 @@ fn prepare_inner(
         "install_downloaded",
         json!({"tool": tool, "file": "SHA256SUMS", "url": sums_url, "bytes": sums.len(),
                "sha256": hash_bytes(&sums, HashAlgo::Sha256)}),
-    );
+    )
+    .map_err(InstallError::Audit)?;
     let expected = parse_sums(&String::from_utf8_lossy(&sums), &file)
         .ok_or_else(|| InstallError::NoChecksum { file: file.clone() })?;
     let dir = temp_root.join(format!("{TEMP_PREFIX}{tool}-{}", crate::run::new_run_id()));
@@ -419,12 +439,14 @@ fn prepare_inner(
         "install_downloaded",
         json!({"tool": tool, "file": file, "url": url, "bytes": body.len(), "sha256": actual,
                "path": installer.display().to_string()}),
-    );
+    )
+    .map_err(InstallError::Audit)?;
     let matches = actual == expected;
     log(
         "install_checksum_checked",
         json!({"tool": tool, "file": file, "expected": expected, "actual": actual, "matches": matches}),
-    );
+    )
+    .map_err(InstallError::Audit)?;
     if !matches {
         return Err(InstallError::ChecksumMismatch {
             file,
@@ -450,7 +472,8 @@ fn prepare_inner(
         "install_signature_checked",
         json!({"tool": tool, "file": file, "signature": status, "rakvor": status.is_rakvor(),
                "pinned_root_sha256": crate::signature::rakvor_root_sha256(), "locked": lock.locked}),
-    );
+    )
+    .map_err(InstallError::Audit)?;
     if !status.is_rakvor() {
         return Err(InstallError::NotRakvorSigned { status });
     }
@@ -474,7 +497,8 @@ pub fn start(p: &mut Prepared, log: Log) -> Result<std::process::Child, InstallE
     p.lock = None;
     match r {
         Ok(child) => {
-            log(
+            // Recorded after the start (the pid exists only then); the steps before it were recorded.
+            let _ = log(
                 "install_launched",
                 json!({"tool": p.tool, "version": p.version, "installer": p.installer.display().to_string(),
                        "sha256": p.sha256, "bytes": p.bytes, "pid": child.id()}),
@@ -483,7 +507,7 @@ pub fn start(p: &mut Prepared, log: Log) -> Result<std::process::Child, InstallE
         }
         Err(e) => {
             let err = InstallError::Launch(e.to_string());
-            log(
+            let _ = log(
                 "install_failed",
                 json!({"tool": p.tool, "version": p.version, "code": err.key(), "reason": err.to_string()}),
             );
@@ -501,7 +525,7 @@ pub fn wait_and_clean(
     log: Log,
 ) -> Option<i32> {
     let code = child.wait().ok().and_then(|s| s.code());
-    log(
+    let _ = log(
         "install_finished",
         json!({"tool": p.tool, "version": p.version, "exit_code": code, "success": code == Some(0)}),
     );
@@ -513,10 +537,21 @@ pub fn wait_and_clean(
 pub fn finish(mut p: Prepared, temp_root: &Path, log: Log) {
     p.lock = None;
     let removed = remove_download(temp_root, &p.dir);
-    log(
+    let _ = log(
         "install_cleaned",
         json!({"tool": p.tool, "download_dir": p.dir.display().to_string(), "removed": removed}),
     );
+}
+
+/// The `install_handed_over` entry: the hub ends while its own installer runs, so the installer's exit code is not
+/// recorded and the download folder is deleted by a later install (after 24 h). `hub_exits`: false when the hub
+/// stays open (a verification is running).
+pub fn handed_over(p: &Prepared, hub_exits: bool) -> Value {
+    json!({"tool": p.tool, "version": p.version, "installer": p.installer.display().to_string(),
+           "download_dir": p.dir.display().to_string(), "hub_exits": hub_exits,
+           "exit_code_recorded": false,
+           "download_dir_cleanup": format!("deleted by a later install once older than {} h",
+                                           STALE_AFTER.as_secs() / 3600)})
 }
 
 /// True for a folder this module created: named `rv-hub-install-*`, directly inside `temp_root`.
@@ -559,6 +594,19 @@ pub fn clean_stale(temp_root: &Path) {
 /// The folder that receives the download folders: the system temporary folder.
 pub fn temp_root() -> PathBuf {
     std::env::temp_dir()
+}
+
+/// True when `latest` should be installed over `installed`: not installed, an installed version the hub cannot
+/// read, or a newer release. False for the same or an older release (a reinstall or a downgrade, which
+/// `rv-hub install` does only with `--reinstall`).
+pub fn needed(installed: Option<&str>, latest: &str) -> bool {
+    match installed {
+        None => true,
+        Some(v) => !matches!(
+            update::compare(v, latest, "rv-hub"),
+            update::Check::UpToDate { .. }
+        ),
+    }
 }
 
 /// The latest version of `tool` from the release check, honouring the off switch and the tool list.
@@ -651,7 +699,10 @@ mod tests {
             root,
             fake,
             &StaticVerifier::always(status),
-            &mut |a, d| entries.push((a.to_string(), d)),
+            &mut |a, d| {
+                entries.push((a.to_string(), d));
+                Ok(())
+            },
         );
         (r, entries)
     }
@@ -798,7 +849,10 @@ mod tests {
         assert_eq!(p.sha256, hash_bytes(BODY, HashAlgo::Sha256));
         let dir = p.dir.clone();
         let mut after = vec![];
-        finish(p, root.path(), &mut |a, d| after.push((a.to_string(), d)));
+        finish(p, root.path(), &mut |a, d| {
+            after.push((a.to_string(), d));
+            Ok(())
+        });
         assert!(!dir.exists());
         assert_eq!(after[0].1["removed"], true);
         // Only the two release addresses were asked for.
@@ -877,6 +931,60 @@ mod tests {
         assert_eq!(err.exit_code(), 1);
         assert_eq!(downloads(root.path()), 0);
         assert_eq!(e.last().unwrap().0, "install_failed");
+    }
+
+    #[test]
+    fn a_session_log_that_cannot_be_written_stops_the_install() {
+        // Failing from the first step: nothing is fetched.
+        let root = tempfile::tempdir().unwrap();
+        let fake = Fake::new(&good_sums());
+        let r = prepare(
+            "rv-timeline",
+            "0.4.4",
+            false,
+            root.path(),
+            &fake,
+            &StaticVerifier::always(SignatureStatus::SignedRakvor),
+            &mut |_, _| Err("disk full".to_string()),
+        );
+        let e = r.unwrap_err();
+        assert_eq!(e, InstallError::Audit("disk full".into()));
+        assert_eq!(e.exit_code(), 1);
+        assert!(fake.calls().is_empty(), "{:?}", fake.calls());
+        // Failing after SHA256SUMS: the installer is not downloaded, and nothing is left behind.
+        let mut n = 0;
+        let r = prepare(
+            "rv-timeline",
+            "0.4.4",
+            false,
+            root.path(),
+            &fake,
+            &StaticVerifier::always(SignatureStatus::SignedRakvor),
+            &mut |a, _| {
+                n += 1;
+                if a == "install_downloaded" {
+                    Err("disk full".into())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert!(matches!(r.unwrap_err(), InstallError::Audit(_)));
+        assert_eq!(fake.calls().len(), 1, "only SHA256SUMS: {:?}", fake.calls());
+        assert_eq!(downloads(root.path()), 0);
+        assert!(n >= 2);
+    }
+
+    #[test]
+    fn only_newer_releases_are_needed() {
+        assert!(needed(None, "0.4.4"));
+        assert!(needed(Some("0.4.3"), "0.4.4"));
+        assert!(!needed(Some("0.4.4"), "0.4.4"), "same version: a reinstall");
+        assert!(
+            !needed(Some("0.5.0"), "0.4.4"),
+            "older release: a downgrade"
+        );
+        assert!(needed(Some("dev-build"), "0.4.4"), "unreadable version");
     }
 
     #[test]

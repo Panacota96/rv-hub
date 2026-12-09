@@ -257,6 +257,26 @@ y desactiva el comando. Códigos de salida de `install`: 0 instalado (o verifica
 desactivado, descarga fallida o instalador cancelado, 2 una herramienta que el hub no instala, 3 rechazado (suma de
 control o firma).
 
+Límites, por diseño. Cada paso se registra antes del siguiente: si el log de sesión no se puede escribir, la
+instalación se detiene antes de la siguiente descarga o del arranque (salida 1). **Actualizar RV Hub** está
+desactivado mientras se ejecuta una verificación (actualizar cierra el hub); si una empezó durante la descarga, el
+hub sigue abierto tras arrancar el instalador y le pide que lo cierre después. Cuando el hub se cierra para su propia
+actualización escribe antes `install_handed_over`: el instalador queda en marcha, su código de salida no se
+registra y su carpeta de descarga la borra una instalación posterior cuando tiene más de 24 h. Cerrar la ventana
+con el instalador de una herramienta abierto escribe `install_left_running` por las mismas razones. Una descarga,
+redirecciones incluidas, dispone de 15 minutos en total. Con `--download-only` el instalador se verifica al
+descargarlo, no cuando usted lo arranca más tarde: arránquelo pronto, o vuelva a ejecutar el comando.
+
+Qué muestra un resultado correcto, y qué no. Muestra que el instalador es el archivo que lista el `SHA256SUMS` de
+esa versión y que está firmado bajo la raíz de Rakvor. La firma muestra que Rakvor lo firmó, no qué herramienta ni
+qué versión contiene (la versión viene de la comprobación de versiones y del nombre del archivo). No prueba que la
+versión misma sea sana: `SHA256SUMS` viene de la misma versión, así que quien controle la cuenta de GitHub o la
+clave de firma supera las dos comprobaciones. Las comprobaciones protegen frente a la red, los servidores de
+descarga y un archivo modificado. Una herramienta que ya está en la última versión (o en una más reciente) no se
+vuelve a instalar: los botones no aparecen y `rv-hub install` no hace nada sin `--reinstall`. La revocación del
+certificado de firma no se comprueba (como en toda comprobación de firma del hub), y el bloqueo cubre el
+`setup.exe` descargado, no los archivos temporales de instalación que este desempaqueta.
+
 ## 3. Interpretar cada hallazgo
 
 | Código | Severidad | Qué hacer |

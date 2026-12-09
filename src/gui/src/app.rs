@@ -48,10 +48,16 @@ enum Msg {
 
 /// What the install worker reports (rv_hub_core::install): every audited step, then the end.
 enum InstallMsg {
-    /// One `install_*` step for the session log.
-    Log(String, serde_json::Value),
-    /// RV Hub's own installer has started: the window closes so the installer can replace the hub.
-    HubInstallerStarted,
+    /// One `install_*` step for the session log; the worker waits for the answer and stops when it could not be
+    /// written.
+    Log(
+        String,
+        serde_json::Value,
+        std::sync::mpsc::Sender<Result<(), String>>,
+    ),
+    /// RV Hub's own installer has started: the window closes so the installer can replace the hub (unless a
+    /// verification is running).
+    HubInstallerStarted(Box<rv_hub_core::install::Prepared>),
     /// The tool's installer ended (its exit code), or the install stopped (why).
     Done(Result<Option<i32>, String>),
 }
@@ -259,6 +265,14 @@ impl HubApp {
         if self.installing.is_some() || self.release_off {
             return;
         }
+        if self.state.session.is_none() {
+            let text = self.state.tr("launch_needs_session");
+            self.state.warn(text);
+            return;
+        }
+        if tool == rv_hub_core::TOOL_NAME && self.state.hub_update_blocked().is_some() {
+            return;
+        }
         self.state.audit(
             "ui_install_clicked",
             serde_json::json!({"tool": tool, "version": version}),
@@ -273,7 +287,15 @@ impl HubApp {
                 let _ = tx.send(m);
                 repaint.request_repaint();
             };
-            let mut log = |a: &str, d: serde_json::Value| send(InstallMsg::Log(a.to_string(), d));
+            // Each step is recorded by the window before the worker goes on (a step that cannot be recorded stops
+            // the install; a closed window answers nothing, which also stops it).
+            let mut log = |a: &str, d: serde_json::Value| {
+                let (reply, answer) = channel();
+                send(InstallMsg::Log(a.to_string(), d, reply));
+                answer
+                    .recv()
+                    .unwrap_or_else(|_| Err("the window closed".to_string()))
+            };
             let temp = install::temp_root();
             let result = match install::prepare(
                 &tool,
@@ -292,7 +314,7 @@ impl HubApp {
                     }
                     Ok(_) if tool == rv_hub_core::TOOL_NAME => {
                         // The download folder stays until a later install (the hub ends first).
-                        send(InstallMsg::HubInstallerStarted);
+                        send(InstallMsg::HubInstallerStarted(Box::new(p)));
                         return;
                     }
                     Ok(child) => Ok(install::wait_and_clean(p, child, &temp, &mut log)),
@@ -309,14 +331,35 @@ impl HubApp {
         for m in msgs {
             let (tool, version) = self.installing.clone().unwrap_or_default();
             match m {
-                InstallMsg::Log(a, d) => self.state.audit(&a, d),
-                InstallMsg::HubInstallerStarted => {
-                    self.state.audit(
-                        "hub_closing_for_update",
-                        serde_json::json!({"version": version}),
+                InstallMsg::Log(a, d, reply) => {
+                    let r = self.state.record_step(&a, d);
+                    if let Err(e) = &r {
+                        let text = e.clone();
+                        self.state.warn(text);
+                    }
+                    let _ = reply.send(r);
+                }
+                InstallMsg::HubInstallerStarted(p) => {
+                    // Checked again: a verification may have started while the installer was downloaded.
+                    let blocked = self.state.hub_update_blocked();
+                    let _ = self.state.record_step(
+                        "install_handed_over",
+                        rv_hub_core::install::handed_over(&p, blocked.is_none()),
                     );
+                    self.installing = None;
                     self.install_rx = None;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    if blocked.is_none() {
+                        self.state.audit(
+                            "hub_closing_for_update",
+                            serde_json::json!({"version": version}),
+                        );
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    } else {
+                        self.state.notice = Some(crate::state::Notice {
+                            tone: Tone::Amber,
+                            text: self.state.tr("install_hub_close_later"),
+                        });
+                    }
                     return;
                 }
                 InstallMsg::Done(r) => {
@@ -451,13 +494,16 @@ impl HubApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.colored_label(egui::Color32::from_rgb(0xF5, 0xB0, 0x41), text);
                         ui.hyperlink_to(url.as_str(), url.as_str());
+                        let blocked = self.state.hub_update_blocked();
+                        let hover = self.state.tr(blocked.unwrap_or("install_hub_help"));
                         if !self.release_off
                             && ui
                                 .add_enabled(
-                                    self.installing.is_none(),
+                                    self.installing.is_none() && blocked.is_none(),
                                     egui::Button::new(self.state.tr("install_hub")),
                                 )
-                                .on_hover_text(self.state.tr("install_hub_help"))
+                                .on_hover_text(hover.clone())
+                                .on_disabled_hover_text(hover)
                                 .clicked()
                         {
                             update_to = Some(latest.clone());
@@ -1813,6 +1859,18 @@ fn open_path(p: &Path) {
 impl eframe::App for HubApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
+    }
+
+    /// The window closes while a tool's installer runs: say so in the session log (its exit code will not be
+    /// recorded, and its download folder is deleted by a later install).
+    fn on_exit(&mut self) {
+        if let Some((tool, version)) = self.installing.take() {
+            let _ = self.state.record_step(
+                "install_left_running",
+                serde_json::json!({"tool": tool, "version": version, "exit_code_recorded": false,
+                    "download_dir_cleanup": "deleted by a later install once older than 24 h"}),
+            );
+        }
     }
 }
 

@@ -602,9 +602,16 @@ Arguments:
 Options:
       --download-only
           Download and verify the installer (SHA256SUMS and Rakvor signature) but do not start it:
-          the verified installer stays in its download folder, whose path is printed.
+          the verified installer stays in its download folder, whose path is printed. It is
+          verified now, not when you start it later.
           
           Default: off (the installer starts once both checks pass). Example: --download-only
+
+      --reinstall
+          Install even when the installed version is already the latest release, or newer (a
+          reinstall or a downgrade). Without it the command does nothing then (exit 0).
+          
+          Default: off. Example: --reinstall
 
   -a, --actor <NAME>
           Name written in the hub's session log.
@@ -615,7 +622,8 @@ Options:
           Print help (see a summary with '-h')
 
 STEPS:
-  1. The release check gives the latest version X.Y.Z of TOOL (as `update-check` does).
+  1. The release check gives the latest version X.Y.Z of TOOL (as `update-check` does). When
+     the installed version is X.Y.Z or newer, nothing is done (exit 0) unless --reinstall.
   2. SHA256SUMS and TOOL-X.Y.Z-windows-x64-setup.exe are downloaded from
      https://github.com/Panacota96/TOOL/releases/download/vX.Y.Z/ (HTTPS only; the
      redirect is followed only to GitHub's asset store, release-assets.githubusercontent.com
@@ -642,7 +650,18 @@ AUDIT:
   bytes, SHA-256, for SHA256SUMS and the installer), install_checksum_checked (expected,
   actual, matches), install_signature_checked (status), install_launched (pid),
   install_finished (exit code), install_cleaned; install_refused or install_failed with the
-  reason when it stops.
+  reason when it stops. Each step is recorded before the next one: when the session log
+  cannot be written, nothing more is downloaded or started (exit 1). For rv-hub,
+  install_handed_over says that the installer was left running (its exit code is not
+  recorded) and that its download folder is deleted by a later install after 24 h.
+
+LIMITS:
+  One download, redirects included, has 15 minutes in total. With --download-only the
+  installer is verified when it is downloaded, not when you start it later. The checks show
+  that the installer is the file listed in that release's SHA256SUMS and that Rakvor signed
+  it; they do not show which tool or version it is, nor that the release itself is sound (a
+  compromised GitHub account or signing key passes both). Revocation of the signing
+  certificate is not checked, and the lock covers setup.exe, not the setup files it unpacks.
 
 OFF SWITCH:
   RV_NO_UPDATE_CHECK=1 (any value but empty or 0), or the file update-check-off in
@@ -656,7 +675,8 @@ EXAMPLES:
 
 EXIT CODES:
   0  The installer ended successfully (or, with --download-only, it was downloaded and
-     verified; for rv-hub, it was started).
+     verified; for rv-hub, it was started), or nothing was needed: the installed version is
+     already the latest release or newer (use --reinstall).
   1  Runtime error: the release check is turned off, the network or a download failed, the
      download folder could not be written, the installer could not start, or it was
      cancelled or failed (its exit code is printed).
