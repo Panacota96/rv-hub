@@ -63,8 +63,115 @@ run's own audit log when it starts.
 | **Cancel** | Stops the verification. | `ui_cancel_clicked` |
 | **Open report**, **Open run folder** | Open the statistics page or `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
 | **✕** (next to a notice) | Dismisses the notice. | Nothing |
+| **How to use** (top bar, next to the tabs) | Opens the help of the current tab: what it is for, the steps, every field (required or optional, default, what to enter, what makes it invalid) and what it writes. Switch to another tab's help at the top of the panel; **Close** or Escape closes it; **Open the guide** opens this page from the install folder. Required fields are marked ` *` in the window, and every field shows its meaning when hovered. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 The **Interface language** selector (top right) is recorded as `ui_interface_language_changed`.
+
+## In-app help: the fields of each tab
+
+The same text as the **How to use** panel, generated from `i18n/en.json` (section `help`): a test fails when the two differ.
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### Tools
+
+Lists the Rakvor tools installed on this PC, checks that each one is signed by Rakvor, and opens a tool on the open case. It can also install or update a tool from its official release.
+
+1. Read each card: version, where it was found, and the signature badge (Rakvor-signed, Unsigned, Signed by another root, Invalid signature).
+2. For a portable copy (for example on a USB stick), type its folder in Add a portable folder and press Add.
+3. Open a case in the Case tab first if the tool should work on it, then press Launch on the tool's card.
+4. Confirm in the dialog when no case is open or the tool is not Rakvor-signed (read the risk first).
+5. To install or update, keep the release check on, press Install latest or Update to &lt;version&gt;, read the dialog and press Install.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Interface language** | Language of the window's labels and of this help. It does not change the report language. | Optional (default: English, or the last language chosen) | Pick English, Español or Français in the list (top right). | - |
+| **Check for new releases (every Rakvor tool)** | Turns the release check on or off for every Rakvor tool on this PC: one request per tool to its public release page on github.com. Off also hides the install and update buttons. | Optional (default: ticked, unless RV_NO_UPDATE_CHECK=1 is set or it was turned off before) | Tick or untick. | - |
+| **Refresh** | Looks for the installed tools again (installed programs, %LOCALAPPDATA%\Programs\Rakvor, the PATH and the added folders) and checks the releases again. | Button | Click. | - |
+| **Launch** | Opens the tool's desktop app on the open case (--case-dir), or without a case when none is open; RV Triage always opens without one. The executable is hashed and its signature checked again first. | Button | Click (disabled when the tool is not installed). | Refused when the executable changed since it was listed. |
+| **Open** | The launch dialog, shown for a launch without a case, a collection tool, or a tool that is not Rakvor-signed: Open (or I understand the risk, open it) starts the tool, Cancel starts nothing. Your answer is recorded. | Button | Read the dialog, then click Open or Cancel (Escape cancels). | - |
+| **Install latest** | Install latest (tool not installed) or Update to &lt;version&gt; (newer release found): downloads the release's installer and SHA256SUMS from github.com, checks the SHA-256 and the Rakvor signature, then opens the normal installer. | Button | Click, then confirm in the install dialog. | Refused when the SHA-256 does not match SHA256SUMS or the signature does not chain to the Rakvor root. |
+| **Retry** | Runs the release check of every tool again after it failed (for example without network). | Button | Click. | - |
+| **Install** | The install dialog: the tool, the version, the release page, the steps and what a pass does not prove. Install starts the download; Cancel or Escape starts nothing. Install is recorded before anything is downloaded. | Button | Read the dialog, then click Install or Cancel. | Install is disabled while another install runs, when the release check is off, or (RV Hub) while a verification runs. |
+| **Update RV Hub** | Shown at the top when a newer RV Hub release exists: installs it the same way, then RV Hub closes so that the installer can replace it. | Button | Click, then confirm in the install dialog. | Disabled while a verification runs. |
+| **Add a portable folder** | A folder that holds a portable copy of a Rakvor tool (for example an unzipped release on a USB stick). It is remembered and searched at every refresh. | Optional (default: no added folder) | A folder path, for example E:\rakvor-portable; press Add or Enter, or use Browse... | Not an existing folder, or already added. |
+| **Remove** | Removes an added folder from the list; the folder itself is not touched. | Button | Click Remove next to the folder. | - |
+
+What it writes and shows:
+
+- Session log: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl (every click, launch and install step with its UTC time), with audit.log and environment.json in the same folder.
+- Settings: %LOCALAPPDATA%\Rakvor\RV Hub\settings.json (added folders, recent cases, interface language).
+- On screen: one card per tool with its version, source, path, signature badge and release line; launches and installs end with a notice.
+- Nothing is written to a case folder from this screen; an install downloads into a temporary folder that a later install deletes.
+
+### Case
+
+Shows a read-only summary of a case folder: case id, custody form, case log check, registered evidence, every tool run with its findings, and the suggested next steps. Nothing in the case folder is changed.
+
+1. Type or browse to the case folder (the folder with case.json) and press Open, pick a Recent case, or drop the folder on the window.
+2. Read the header (case id, custody form, case log check), then the Evidence and Runs tables.
+3. If the evidence was moved, fill Evidence copies in with the folder where it is now.
+4. Use the Open &lt;tool&gt; buttons under Suggested next steps to open the right tool on the case.
+5. No case yet: type an empty folder next to Create case and press Create case; RV HashInv opens to create it.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Case folder** | The case folder to show: the folder that holds case.json, created by the intake tool (RV HashInv). | Required | A folder path, for example E:\CASE-014; press Open or Enter, use Browse..., a Recent case, or drop the folder on the window. | Not a folder. A folder without case.json opens with a warning that it is not a case yet. |
+| **Recent** | The case folders opened before on this PC (kept in settings.json). | Optional (default: none until a case was opened) | Pick one in the list. | - |
+| **Refresh** | Reads the case folder again (also done when the window regains the focus). | Button | Click (shown when a case is open). | - |
+| **Close** | Closes the case view; nothing is written. | Button | Click (shown when a case is open). | - |
+| **Create case** | An empty or new folder for a new case. RV Hub never writes case.json: it opens RV HashInv (the intake tool), which creates the case there. | Optional (default: empty (nothing is created)) | A folder path, for example E:\CASE-015, then press Create case. | Empty, a file instead of a folder, a folder that is already a case or is not empty, or RV HashInv not installed. |
+| **Evidence copies in** | Where the evidence copies are now, when they are no longer at their registered path: the suggestions and the re-hash read the files there. Shared with the Verify tab. | Optional (default: empty (the registered paths)) | A folder path, for example E:\copies, or Browse...; leave empty when the evidence is where it was registered. | A folder that does not exist is refused and the field shows the previous value. |
+| **Open &lt;tool&gt;** | Opens the suggested tool on the case (one button per suggestion, for example Open RV Timeline). | Button | Click. | - |
+
+What it writes and shows:
+
+- Nothing is written in the case folder: the view is read-only.
+- Session log: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl records each case opened, refreshed or closed and each tool launched.
+- On screen: the case header, the Evidence table (ID, file, size, examined by), the Runs table (tool, run ID, time, findings H/M/L/I, timestamp, status), the findings by severity, problems reading the case and the suggestions.
+- The case is read again when the window regains the focus (a tool may have added a run).
+
+### Verify
+
+Verifies the whole case: the case log, every run's audit log and recorded outputs, the timestamps, optionally the evidence again, and a cross-check by each run's own tool. An intact case shows that nothing recorded was changed, not that a finding is true.
+
+1. Fill Case folder (it follows the case opened in the Case tab).
+2. Choose the options: re-hash the evidence, the cross-check, a TSA CA bundle, one or two hash algorithms.
+3. Set the report language, the examiner and (optionally) the case ID; check the custody form, the trusted timestamp and the optional signing certificate.
+4. Press Start verification and follow the progress bar; Cancel stops it and writes partial reports.
+5. Read the summary and the Results table, then press Open report or Open run folder.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Case folder** | The case folder to verify (the folder that holds case.json). | Required | A folder path, for example E:\CASE-014, or Browse...; filled with the case opened in the Case tab. | Empty (Start verification stays disabled), not a case folder, or a Case ID of another case. |
+| **Also re-hash the registered evidence files** | Reads every registered evidence file again and compares its hashes with the registry. | Optional (default: unticked) | Tick to re-hash (slower on large evidence). | - |
+| **Evidence copies in** | Where the evidence copies are now, for the re-hash, when they are not at their registered path. Shared with the Case tab. | Optional (default: empty (the registered paths)) | A folder path or Browse... (enabled when the re-hash is ticked). | A folder that does not exist is refused. |
+| **Ask each run's own tool to verify its logs too (installed, Rakvor-signed tools)** | Asks each run's own tool (installed and Rakvor-signed) to verify its logs too, and reports when it disagrees. | Optional (default: ticked) | Tick or untick. | - |
+| **TSA CA bundle** | PEM or DER root certificates used to check the TSA certificate chain of every timestamp token (--tsa-ca). | Optional (default: empty (chain not checked)) | A .pem, .crt, .cer or .der file, or Browse...; leave empty to skip the chain check. | A file that does not exist or cannot be read: the start is refused with a message. |
+| **2. Hash algorithms (choose 1 or 2)** | The hash algorithms of the re-hash and of the run's own files. | Required | Tick one or two of md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 at start); with two ticked the others are disabled. | No algorithm or more than two (the last box cannot be unticked). |
+| **Report language** | Language of the reports: English, Español, Français or all three. | Optional (default: English) | Pick in the list. | - |
+| **Output folder if the case log is broken** | Where the run is written only if the case log is broken; otherwise it always goes into the case folder. | Optional (default: rakvor-out) | A folder path, for example D:\rakvor-out. | - |
+| **Examiner** | Your name as recorded in the audit log and the reports. | Optional (default: your Windows user name) | Free text, for example Examiner 1. | - |
+| **Case ID** | The case identifier, checked against case.json. | Optional (default: empty (the id in case.json)) | Text, for example CASE-2026-014; leave empty to use the case's own id. | An id of another case is refused. |
+| **Custody form** | The custody form written with the reports: Colombia (Fiscalia) or France (scelle). | Optional (default: Colombia) | Pick in the list. | - |
+| **Trusted timestamp** | Adds a trusted timestamp (RFC 3161) to the verification run's audit log, from the TSA address shown. | Optional (default: ticked, DigiCert's TSA address) | Tick, and keep or type the TSA address (an http:// or https:// URL). | TSA unreachable: the run goes on and a warning says the timestamp is missing (add it later with rv-hub timestamp). |
+| **Signing certificate (.p12/.pfx)** | Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it. | Optional (default: empty (PDFs not signed)) | A file path or Browse...; leave empty for unsigned PDFs. | A file that does not exist: the start is refused with a message. |
+| **Certificate password** | The password of the signing certificate. Kept in memory only, never written to a log. | Optional (default: empty) | The certificate's password. | A wrong password: the certificate cannot be opened and an error is shown. |
+| **Start verification** | Starts the verification with the settings shown; they are locked while it runs. | Button | Click (enabled when Case folder is filled). | - |
+| **Cancel** | Stops the verification after the current item; partial reports are written and the cancellation is in the audit log. | Button | Click (shown while it runs). | - |
+| **Open report** | Opens the run's statistics page (HTML report). | Button | Click after the run. | - |
+| **Open run folder** | Opens &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;. | Button | Click after the run. | - |
+
+What it writes and shows:
+
+- The verification run: &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) and &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\reports (statistics.json, .html and .pdf per language, one folder per item).
+- case-log.jsonl in the case folder gets run_started and run_finished for this run; no evidence file and nothing else in the case is changed.
+- Only when the case log is broken is the run written to Output folder if the case log is broken instead.
+- On screen: progress, elapsed and remaining time, counts by severity, finding codes, the Results table (item, kind, status, findings) and the warnings.
+- Session log: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl records the options and the start; the options also go into the run's own audit log.
+
+The evidence is never modified: Rakvor tools only read it. Every result is a signal, not a verdict: it says what was observed, not what it proves.
+<!-- help:end -->
 
 ## Task 1: List the installed tools
 

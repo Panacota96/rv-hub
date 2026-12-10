@@ -67,8 +67,115 @@ auditoría de la propia ejecución de verificación cuando empieza.
 | **Cancelar** | Detiene la verificación. | `ui_cancel_clicked` |
 | **Abrir informe**, **Abrir carpeta de la ejecución** | Abren la página de estadísticas o `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
 | **✕** (junto a un aviso) | Cierra el aviso. | Nada |
+| **Cómo usar** (barra superior, junto a las pestañas) | Abre la ayuda de la pestaña actual: para qué sirve, los pasos, cada campo (obligatorio u opcional, valor por defecto, qué escribir, qué lo hace no válido) y lo que escribe. Cambie a la ayuda de otra pestaña arriba del panel; **Cerrar** o Escape lo cierra; **Abrir la guía** abre esta página desde la carpeta de instalación. Los campos obligatorios llevan ` *` en la ventana, y cada campo muestra su significado al pasar el ratón. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 El selector **Idioma de la interfaz** (arriba a la derecha) se registra como `ui_interface_language_changed`.
+
+## Ayuda en la aplicación: los campos de cada pestaña
+
+El mismo texto que el panel **Cómo usar**, generado desde `i18n/es.json` (sección `help`): una prueba falla si ambos difieren.
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### Herramientas
+
+Lista las herramientas Rakvor instaladas en este PC, comprueba que cada una está firmada por Rakvor y abre una herramienta sobre el caso abierto. También puede instalar o actualizar una herramienta desde su versión oficial.
+
+1. Lea cada tarjeta: versión, dónde se encontró y la insignia de firma (Firmado por Rakvor, Sin firma, Firmado por otra raíz, Firma no válida).
+2. Para una copia portátil (por ejemplo en una memoria USB), escriba su carpeta en Añadir una carpeta portátil y pulse Añadir.
+3. Abra antes un caso en la pestaña Caso si la herramienta debe trabajar sobre él, y pulse Abrir en la tarjeta de la herramienta.
+4. Confirme en el diálogo cuando no hay caso abierto o la herramienta no está firmada por Rakvor (lea antes el riesgo).
+5. Para instalar o actualizar, deje activa la búsqueda de versiones, pulse Instalar la última o Actualizar a &lt;versión&gt;, lea el diálogo y pulse Instalar.
+
+| Campo (como se ve) | Qué significa | ¿Obligatorio? | Qué escribir | No es válido si |
+| --- | --- | --- | --- | --- |
+| **Idioma de la interfaz** | Idioma de las etiquetas de la ventana y de esta ayuda. No cambia el idioma de los informes. | Opcional (por defecto: inglés, o el último idioma elegido) | Elija English, Español o Français en la lista (arriba a la derecha). | - |
+| **Buscar versiones nuevas (todas las herramientas Rakvor)** | Activa o desactiva la búsqueda de versiones de todas las herramientas Rakvor de este PC: una consulta por herramienta a su página pública de versiones en github.com. Desactivada, también oculta los botones de instalar y actualizar. | Opcional (por defecto: marcada, salvo si RV_NO_UPDATE_CHECK=1 o si se desactivó antes) | Marque o desmarque. | - |
+| **Actualizar** | Vuelve a buscar las herramientas instaladas (programas instalados, %LOCALAPPDATA%\Programs\Rakvor, el PATH y las carpetas añadidas) y vuelve a consultar las versiones. | Botón | Haga clic. | - |
+| **Abrir** | Abre la aplicación de escritorio de la herramienta sobre el caso abierto (--case-dir), o sin caso si no hay ninguno; RV Triage siempre se abre sin caso. Antes se vuelve a calcular el hash del ejecutable y a comprobar su firma. | Botón | Haga clic (desactivado si la herramienta no está instalada). | Se rechaza si el ejecutable cambió desde que se listó. |
+| **Abrir** | El diálogo de apertura, para abrir sin caso, una herramienta de recolección o una herramienta no firmada por Rakvor: Abrir (o Entiendo el riesgo, abrir) inicia la herramienta, Cancelar no inicia nada. Su respuesta queda registrada. | Botón | Lea el diálogo y haga clic en Abrir o Cancelar (Escape cancela). | - |
+| **Instalar la última** | Instalar la última (herramienta no instalada) o Actualizar a &lt;versión&gt; (hay una versión más nueva): descarga de github.com el instalador y SHA256SUMS de la versión, comprueba el SHA-256 y la firma de Rakvor, y abre el instalador normal. | Botón | Haga clic y confirme en el diálogo de instalación. | Se rechaza si el SHA-256 no coincide con SHA256SUMS o la firma no se encadena a la raíz Rakvor. |
+| **Reintentar** | Vuelve a buscar las versiones de todas las herramientas después de un fallo (por ejemplo sin red). | Botón | Haga clic. | - |
+| **Instalar** | El diálogo de instalación: la herramienta, la versión, la página de la versión, los pasos y lo que una comprobación correcta no prueba. Instalar inicia la descarga; Cancelar o Escape no inicia nada. Instalar se registra antes de descargar nada. | Botón | Lea el diálogo y haga clic en Instalar o Cancelar. | Instalar está desactivado mientras corre otra instalación, si la búsqueda de versiones está desactivada o (RV Hub) mientras corre una verificación. |
+| **Actualizar RV Hub** | Aparece arriba cuando hay una versión más nueva de RV Hub: la instala igual y RV Hub se cierra para que el instalador pueda reemplazarlo. | Botón | Haga clic y confirme en el diálogo de instalación. | Desactivado mientras corre una verificación. |
+| **Añadir una carpeta portátil** | Una carpeta con una copia portátil de una herramienta Rakvor (por ejemplo una versión descomprimida en una memoria USB). Se recuerda y se busca en cada actualización. | Opcional (por defecto: ninguna carpeta añadida) | Una ruta de carpeta, por ejemplo E:\rakvor-portable; pulse Añadir o Intro, o use Examinar... | No es una carpeta existente, o ya está añadida. |
+| **Quitar** | Quita una carpeta añadida de la lista; la carpeta no se toca. | Botón | Haga clic en Quitar junto a la carpeta. | - |
+
+Qué escribe y muestra:
+
+- Registro de la sesión: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl (cada clic, apertura y paso de instalación con su hora UTC), con audit.log y environment.json en la misma carpeta.
+- Ajustes: %LOCALAPPDATA%\Rakvor\RV Hub\settings.json (carpetas añadidas, casos recientes, idioma de la interfaz).
+- En pantalla: una tarjeta por herramienta con su versión, origen, ruta, insignia de firma y línea de versión; las aperturas e instalaciones terminan con un aviso.
+- Desde esta pantalla no se escribe nada en una carpeta de caso; una instalación descarga en una carpeta temporal que borra una instalación posterior.
+
+### Caso
+
+Muestra un resumen de solo lectura de una carpeta de caso: ID del caso, formato de custodia, comprobación del registro del caso, evidencias registradas, cada ejecución de herramienta con sus hallazgos y los próximos pasos sugeridos. No se cambia nada en la carpeta del caso.
+
+1. Escriba o busque la carpeta del caso (la que tiene case.json) y pulse Abrir, elija un caso en Recientes o suelte la carpeta sobre la ventana.
+2. Lea la cabecera (ID del caso, formato de custodia, comprobación del registro del caso) y luego las tablas Evidencias y Ejecuciones.
+3. Si la evidencia se movió, rellene Copias de la evidencia en con la carpeta donde está ahora.
+4. Use los botones Abrir &lt;herramienta&gt; de Próximos pasos sugeridos para abrir la herramienta adecuada sobre el caso.
+5. Sin caso todavía: escriba una carpeta vacía junto a Crear caso y pulse Crear caso; RV HashInv se abre para crearlo.
+
+| Campo (como se ve) | Qué significa | ¿Obligatorio? | Qué escribir | No es válido si |
+| --- | --- | --- | --- | --- |
+| **Carpeta del caso** | La carpeta del caso que se muestra: la que contiene case.json, creada por la herramienta de ingreso (RV HashInv). | Obligatorio | Una ruta de carpeta, por ejemplo E:\CASE-014; pulse Abrir o Intro, use Examinar..., un caso de Recientes, o suelte la carpeta sobre la ventana. | No es una carpeta. Una carpeta sin case.json se abre con el aviso de que todavía no es un caso. |
+| **Recientes** | Las carpetas de caso abiertas antes en este PC (guardadas en settings.json). | Opcional (por defecto: ninguno hasta abrir un caso) | Elija una en la lista. | - |
+| **Actualizar** | Vuelve a leer la carpeta del caso (también se hace cuando la ventana recupera el foco). | Botón | Haga clic (aparece con un caso abierto). | - |
+| **Cerrar** | Cierra la vista del caso; no se escribe nada. | Botón | Haga clic (aparece con un caso abierto). | - |
+| **Crear caso** | Una carpeta vacía o nueva para un caso nuevo. RV Hub nunca escribe case.json: abre RV HashInv (la herramienta de ingreso), que crea allí el caso. | Opcional (por defecto: vacío (no se crea nada)) | Una ruta de carpeta, por ejemplo E:\CASE-015, y pulse Crear caso. | Vacío, un archivo en vez de una carpeta, una carpeta que ya es un caso o que no está vacía, o RV HashInv no instalado. |
+| **Copias de la evidencia en** | Dónde están ahora las copias de la evidencia cuando ya no están en su ruta registrada: las sugerencias y el recálculo de hash leen allí los archivos. Compartido con la pestaña Verificar. | Opcional (por defecto: vacío (las rutas registradas)) | Una ruta de carpeta, por ejemplo E:\copias, o Examinar...; déjelo vacío si la evidencia está donde se registró. | Una carpeta que no existe se rechaza y el campo vuelve a mostrar el valor anterior. |
+| **Abrir &lt;tool&gt;** | Abre la herramienta sugerida sobre el caso (un botón por sugerencia, por ejemplo Abrir RV Timeline). | Botón | Haga clic. | - |
+
+Qué escribe y muestra:
+
+- No se escribe nada en la carpeta del caso: la vista es de solo lectura.
+- Registro de la sesión: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl registra cada caso abierto, actualizado o cerrado y cada herramienta abierta.
+- En pantalla: la cabecera del caso, la tabla Evidencias (ID, archivo, tamaño, examinado por), la tabla Ejecuciones (herramienta, ID de ejecución, hora, hallazgos A/M/B/I, sello de tiempo, estado), los hallazgos por gravedad, los problemas al leer el caso y las sugerencias.
+- El caso se vuelve a leer cuando la ventana recupera el foco (una herramienta puede haber añadido una ejecución).
+
+### Verificar
+
+Verifica todo el caso: el registro del caso, el registro de auditoría y las salidas registradas de cada ejecución, los sellos de tiempo, opcionalmente otra vez la evidencia, y una verificación cruzada por la propia herramienta de cada ejecución. Un caso íntegro muestra que nada de lo registrado cambió, no que un hallazgo sea cierto.
+
+1. Rellene Carpeta del caso (sigue al caso abierto en la pestaña Caso).
+2. Elija las opciones: recalcular el hash de la evidencia, la verificación cruzada, una CA de la TSA, uno o dos algoritmos de hash.
+3. Indique el idioma de los informes, el perito y (opcional) el ID del caso; revise el formato de custodia, el sello de tiempo confiable y el certificado de firma opcional.
+4. Pulse Iniciar verificación y siga la barra de progreso; Cancelar la detiene y escribe informes parciales.
+5. Lea el resumen y la tabla Resultados, y pulse Abrir informe o Abrir carpeta de la ejecución.
+
+| Campo (como se ve) | Qué significa | ¿Obligatorio? | Qué escribir | No es válido si |
+| --- | --- | --- | --- | --- |
+| **Carpeta del caso** | La carpeta del caso que se verifica (la que contiene case.json). | Obligatorio | Una ruta de carpeta, por ejemplo E:\CASE-014, o Examinar...; se rellena con el caso abierto en la pestaña Caso. | Vacía (Iniciar verificación queda desactivado), no es una carpeta de caso, o un ID del caso de otro caso. |
+| **Recalcular también el hash de las evidencias registradas** | Vuelve a leer cada archivo de evidencia registrado y compara sus hashes con el registro. | Opcional (por defecto: sin marcar) | Marque para recalcular (más lento con evidencia grande). | - |
+| **Copias de la evidencia en** | Dónde están ahora las copias de la evidencia, para el recálculo, si no están en su ruta registrada. Compartido con la pestaña Caso. | Opcional (por defecto: vacío (las rutas registradas)) | Una ruta de carpeta o Examinar... (activo cuando el recálculo está marcado). | Una carpeta que no existe se rechaza. |
+| **Pedir también a la herramienta de cada ejecución que verifique sus registros (herramientas instaladas y firmadas por Rakvor)** | Pide a la herramienta de cada ejecución (instalada y firmada por Rakvor) que verifique también sus registros, e informa si no coincide. | Opcional (por defecto: marcada) | Marque o desmarque. | - |
+| **CA de la TSA** | Certificados raíz PEM o DER para comprobar la cadena del certificado de la TSA de cada sello de tiempo (--tsa-ca). | Opcional (por defecto: vacío (cadena no comprobada)) | Un archivo .pem, .crt, .cer o .der, o Examinar...; déjelo vacío para no comprobar la cadena. | Un archivo que no existe o no se puede leer: el inicio se rechaza con un mensaje. |
+| **2. Algoritmos de hash (elija 1 o 2)** | Los algoritmos de hash del recálculo y de los archivos de la propia ejecución. | Obligatorio | Marque uno o dos de md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 al inicio); con dos marcados los demás se desactivan. | Ningún algoritmo o más de dos (la última casilla no se puede desmarcar). |
+| **Idioma de los informes** | Idioma de los informes: English, Español, Français o los tres. | Opcional (por defecto: inglés) | Elija en la lista. | - |
+| **Carpeta de salida si el registro del caso está roto** | Dónde se escribe la ejecución solo si el registro del caso está roto; si no, siempre va a la carpeta del caso. | Opcional (por defecto: rakvor-out) | Una ruta de carpeta, por ejemplo D:\rakvor-out. | - |
+| **Perito** | Su nombre tal como queda en el registro de auditoría y en los informes. | Opcional (por defecto: su usuario de Windows) | Texto libre, por ejemplo Perito 1. | - |
+| **ID del caso** | El identificador del caso, comprobado con case.json. | Opcional (por defecto: vacío (el ID de case.json)) | Texto, por ejemplo CASE-2026-014; déjelo vacío para usar el ID del propio caso. | Un ID de otro caso se rechaza. |
+| **Formato de custodia** | El formato de custodia que acompaña los informes: Colombia (Fiscalía) o Francia (scellé). | Opcional (por defecto: Colombia) | Elija en la lista. | - |
+| **Sello de tiempo confiable** | Añade un sello de tiempo confiable (RFC 3161) al registro de auditoría de la ejecución, desde la dirección de TSA indicada. | Opcional (por defecto: marcada, la dirección de TSA de DigiCert) | Marque, y deje o escriba la dirección de la TSA (una URL http:// o https://). | TSA inalcanzable: la ejecución sigue y una advertencia indica que falta el sello (añádalo después con rv-hub timestamp). |
+| **Certificado de firma (.p12/.pfx)** | Su certificado PKCS#12 (.p12 o .pfx): cada informe PDF se firma con él. | Opcional (por defecto: vacío (PDF sin firma)) | Una ruta de archivo o Examinar...; déjelo vacío para PDF sin firma. | Un archivo que no existe: el inicio se rechaza con un mensaje. |
+| **Contraseña del certificado** | La contraseña del certificado de firma. Solo se guarda en memoria, nunca en un registro. | Opcional (por defecto: vacía) | La contraseña del certificado. | Una contraseña incorrecta: el certificado no se puede abrir y se muestra un error. |
+| **Iniciar verificación** | Inicia la verificación con los ajustes mostrados; quedan bloqueados mientras corre. | Botón | Haga clic (activo cuando Carpeta del caso está rellena). | - |
+| **Cancelar** | Detiene la verificación tras el elemento en curso; se escriben informes parciales y la cancelación queda en el registro de auditoría. | Botón | Haga clic (aparece mientras corre). | - |
+| **Abrir informe** | Abre la página de estadísticas (informe HTML) de la ejecución. | Botón | Haga clic después de la ejecución. | - |
+| **Abrir carpeta de la ejecución** | Abre &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;. | Botón | Haga clic después de la ejecución. | - |
+
+Qué escribe y muestra:
+
+- La ejecución de verificación: &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) y &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\reports (statistics.json, .html y .pdf por idioma, una carpeta por elemento).
+- case-log.jsonl de la carpeta del caso recibe run_started y run_finished de esta ejecución; no se cambia ningún archivo de evidencia ni nada más del caso.
+- Solo cuando el registro del caso está roto se escribe la ejecución en Carpeta de salida si el registro del caso está roto.
+- En pantalla: progreso, tiempo transcurrido y restante, conteos por gravedad, códigos de hallazgo, la tabla Resultados (elemento, tipo, estado, hallazgos) y las advertencias.
+- Registro de la sesión: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl registra las opciones y el inicio; las opciones también van al registro de auditoría de la propia ejecución.
+
+La evidencia nunca se modifica: las herramientas Rakvor solo la leen. Cada resultado es una señal, no un veredicto: dice lo que se observó, no lo que prueba.
+<!-- help:end -->
 
 ## Tarea 1: Listar las herramientas instaladas
 

@@ -23,6 +23,31 @@ flowchart LR
     K -->|Refresh, or window regains focus| C
 ```
 
+## Mode d'emploi (aide intégrée)
+
+Chaque onglet a un bouton **Mode d'emploi** dans la barre du haut, à côté des boutons d'onglet. Il ouvre un panneau
+au-dessus de la fenêtre avec l'aide de l'onglet courant : à quoi il sert, les étapes dans l'ordre, un tableau de chaque
+champ et bouton (son libellé tel qu'affiché, ce qu'il signifie, s'il est obligatoire et, s'il est facultatif, sa
+valeur par défaut, quoi saisir, ce qui le rend invalide), ce que l'onglet écrit et où, et le chemin du guide complet
+dans le dossier d'installation (`docs\quick-guide.fr.md`, dans la langue de l'interface). La liste des écrans en haut
+du panneau passe à l'aide d'un autre onglet. **Fermer** ou Échap le ferme. Dans le formulaire, les champs
+obligatoires se terminent par ` *`, et le survol d'un champ affiche la même signification. L'ouverture, le changement
+et la fermeture du panneau sont enregistrés dans le journal de session (`ui_help_opened`, `ui_help_screen_selected`,
+`ui_help_guide_opened`, `ui_help_closed`). Le même texte, généré depuis les mêmes données, est dans
+[quick-guide.fr.md](quick-guide.fr.md) (« Aide intégrée »).
+
+```mermaid
+flowchart LR
+    B["Mode d'emploi<br/>(barre du haut, chaque onglet)"] --> P["Panneau d'aide<br/>onglet courant"]
+    P --> S["à quoi il sert · étapes"]
+    P --> F["tableau des champs<br/>libellé · sens · obligatoire/défaut · saisie · invalide si"]
+    P --> O["sorties<br/>runs/rv-hub/RUN-ID · journal de session"]
+    P --> G["docs\quick-guide*.md<br/>dans le dossier d'installation"]
+    D[("i18n/LANG.json<br/>section help")] --> P
+    D --> Q["tableaux du guide rapide<br/>(générés, testés)"]
+    D --> T["texte au survol et * sur<br/>les champs obligatoires"]
+```
+
 ## Outils
 
 ![Onglet Outils](images/hub-tools.png)

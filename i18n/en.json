@@ -570,5 +570,306 @@
     "timeline_not_built": "Runs of two or more tools are complete and no case timeline has been built yet: RV Timeline puts their events in one timeline.",
     "timeline_outdated": "The case timeline was built before the latest runs: build it again with RV Timeline to include them.",
     "timestamp_pending": "Some runs are still waiting for their trusted timestamp: run `timestamp` when online."
+  },
+  "help": {
+    "panel": {
+      "open": "How to use",
+      "open_tip": "Help for this screen: what it is for, the steps, every field (required or optional) and what it writes.",
+      "title": "How to use",
+      "close": "Close",
+      "screens": "Screen:",
+      "purpose": "What this screen is for",
+      "steps": "Steps",
+      "fields": "Fields and buttons",
+      "required_note": "Fields marked * are required. Hover over a field in the window to see what it means.",
+      "col_field": "Field (as shown)",
+      "col_meaning": "What it means",
+      "col_required": "Required?",
+      "col_input": "What to enter",
+      "col_validation": "Invalid when",
+      "yes": "Required",
+      "no": "Optional",
+      "button": "Button",
+      "default": "default: %{value}",
+      "outputs": "What it writes and shows",
+      "read_only": "The evidence is never modified: Rakvor tools only read it. Every result is a signal, not a verdict: it says what was observed, not what it proves.",
+      "guide": "Full guide (English)",
+      "guide_file": "quick-guide.md",
+      "guide_open": "Open the guide",
+      "guide_missing": "Not found next to this program (portable copy or developer build): see docs/quick-guide.md in the release zip or the repository.",
+      "escape": "Escape also closes this panel."
+    },
+    "tools": {
+      "title": "Tools",
+      "purpose": "Lists the Rakvor tools installed on this PC, checks that each one is signed by Rakvor, and opens a tool on the open case. It can also install or update a tool from its official release.",
+      "steps": [
+        "Read each card: version, where it was found, and the signature badge (Rakvor-signed, Unsigned, Signed by another root, Invalid signature).",
+        "For a portable copy (for example on a USB stick), type its folder in Add a portable folder and press Add.",
+        "Open a case in the Case tab first if the tool should work on it, then press Launch on the tool's card.",
+        "Confirm in the dialog when no case is open or the tool is not Rakvor-signed (read the risk first).",
+        "To install or update, keep the release check on, press Install latest or Update to <version>, read the dialog and press Install."
+      ],
+      "outputs": [
+        "Session log: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl (every click, launch and install step with its UTC time), with audit.log and environment.json in the same folder.",
+        "Settings: %LOCALAPPDATA%\\Rakvor\\RV Hub\\settings.json (added folders, recent cases, interface language).",
+        "On screen: one card per tool with its version, source, path, signature badge and release line; launches and installs end with a notice.",
+        "Nothing is written to a case folder from this screen; an install downloads into a temporary folder that a later install deletes."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Language of the window's labels and of this help. It does not change the report language.",
+          "input": "Pick English, Español or Français in the list (top right).",
+          "required": "no",
+          "default": "English, or the last language chosen"
+        },
+        "check_releases": {
+          "meaning": "Turns the release check on or off for every Rakvor tool on this PC: one request per tool to its public release page on github.com. Off also hides the install and update buttons.",
+          "input": "Tick or untick.",
+          "required": "no",
+          "default": "ticked, unless RV_NO_UPDATE_CHECK=1 is set or it was turned off before"
+        },
+        "refresh": {
+          "meaning": "Looks for the installed tools again (installed programs, %LOCALAPPDATA%\\Programs\\Rakvor, the PATH and the added folders) and checks the releases again.",
+          "input": "Click.",
+          "required": "button"
+        },
+        "launch": {
+          "meaning": "Opens the tool's desktop app on the open case (--case-dir), or without a case when none is open; RV Triage always opens without one. The executable is hashed and its signature checked again first.",
+          "input": "Click (disabled when the tool is not installed).",
+          "required": "button",
+          "validation": "Refused when the executable changed since it was listed."
+        },
+        "confirm_launch": {
+          "meaning": "The launch dialog, shown for a launch without a case, a collection tool, or a tool that is not Rakvor-signed: Open (or I understand the risk, open it) starts the tool, Cancel starts nothing. Your answer is recorded.",
+          "input": "Read the dialog, then click Open or Cancel (Escape cancels).",
+          "required": "button"
+        },
+        "install": {
+          "meaning": "Install latest (tool not installed) or Update to <version> (newer release found): downloads the release's installer and SHA256SUMS from github.com, checks the SHA-256 and the Rakvor signature, then opens the normal installer.",
+          "input": "Click, then confirm in the install dialog.",
+          "required": "button",
+          "validation": "Refused when the SHA-256 does not match SHA256SUMS or the signature does not chain to the Rakvor root."
+        },
+        "retry": {
+          "meaning": "Runs the release check of every tool again after it failed (for example without network).",
+          "input": "Click.",
+          "required": "button"
+        },
+        "install_confirm": {
+          "meaning": "The install dialog: the tool, the version, the release page, the steps and what a pass does not prove. Install starts the download; Cancel or Escape starts nothing. Install is recorded before anything is downloaded.",
+          "input": "Read the dialog, then click Install or Cancel.",
+          "required": "button",
+          "validation": "Install is disabled while another install runs, when the release check is off, or (RV Hub) while a verification runs."
+        },
+        "update_hub": {
+          "meaning": "Shown at the top when a newer RV Hub release exists: installs it the same way, then RV Hub closes so that the installer can replace it.",
+          "input": "Click, then confirm in the install dialog.",
+          "required": "button",
+          "validation": "Disabled while a verification runs."
+        },
+        "add_folder": {
+          "meaning": "A folder that holds a portable copy of a Rakvor tool (for example an unzipped release on a USB stick). It is remembered and searched at every refresh.",
+          "input": "A folder path, for example E:\\rakvor-portable; press Add or Enter, or use Browse...",
+          "required": "no",
+          "default": "no added folder",
+          "validation": "Not an existing folder, or already added."
+        },
+        "remove_folder": {
+          "meaning": "Removes an added folder from the list; the folder itself is not touched.",
+          "input": "Click Remove next to the folder.",
+          "required": "button"
+        }
+      }
+    },
+    "case": {
+      "title": "Case",
+      "purpose": "Shows a read-only summary of a case folder: case id, custody form, case log check, registered evidence, every tool run with its findings, and the suggested next steps. Nothing in the case folder is changed.",
+      "steps": [
+        "Type or browse to the case folder (the folder with case.json) and press Open, pick a Recent case, or drop the folder on the window.",
+        "Read the header (case id, custody form, case log check), then the Evidence and Runs tables.",
+        "If the evidence was moved, fill Evidence copies in with the folder where it is now.",
+        "Use the Open <tool> buttons under Suggested next steps to open the right tool on the case.",
+        "No case yet: type an empty folder next to Create case and press Create case; RV HashInv opens to create it."
+      ],
+      "outputs": [
+        "Nothing is written in the case folder: the view is read-only.",
+        "Session log: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl records each case opened, refreshed or closed and each tool launched.",
+        "On screen: the case header, the Evidence table (ID, file, size, examined by), the Runs table (tool, run ID, time, findings H/M/L/I, timestamp, status), the findings by severity, problems reading the case and the suggestions.",
+        "The case is read again when the window regains the focus (a tool may have added a run)."
+      ],
+      "field": {
+        "case_folder": {
+          "meaning": "The case folder to show: the folder that holds case.json, created by the intake tool (RV HashInv).",
+          "input": "A folder path, for example E:\\CASE-014; press Open or Enter, use Browse..., a Recent case, or drop the folder on the window.",
+          "required": "yes",
+          "validation": "Not a folder. A folder without case.json opens with a warning that it is not a case yet."
+        },
+        "recent": {
+          "meaning": "The case folders opened before on this PC (kept in settings.json).",
+          "input": "Pick one in the list.",
+          "required": "no",
+          "default": "none until a case was opened"
+        },
+        "refresh_case": {
+          "meaning": "Reads the case folder again (also done when the window regains the focus).",
+          "input": "Click (shown when a case is open).",
+          "required": "button"
+        },
+        "close_case": {
+          "meaning": "Closes the case view; nothing is written.",
+          "input": "Click (shown when a case is open).",
+          "required": "button"
+        },
+        "create_case": {
+          "meaning": "An empty or new folder for a new case. RV Hub never writes case.json: it opens RV HashInv (the intake tool), which creates the case there.",
+          "input": "A folder path, for example E:\\CASE-015, then press Create case.",
+          "required": "no",
+          "default": "empty (nothing is created)",
+          "validation": "Empty, a file instead of a folder, a folder that is already a case or is not empty, or RV HashInv not installed."
+        },
+        "evidence_dir": {
+          "meaning": "Where the evidence copies are now, when they are no longer at their registered path: the suggestions and the re-hash read the files there. Shared with the Verify tab.",
+          "input": "A folder path, for example E:\\copies, or Browse...; leave empty when the evidence is where it was registered.",
+          "required": "no",
+          "default": "empty (the registered paths)",
+          "validation": "A folder that does not exist is refused and the field shows the previous value."
+        },
+        "open_suggested": {
+          "meaning": "Opens the suggested tool on the case (one button per suggestion, for example Open RV Timeline).",
+          "input": "Click.",
+          "required": "button"
+        }
+      }
+    },
+    "verify": {
+      "title": "Verify",
+      "purpose": "Verifies the whole case: the case log, every run's audit log and recorded outputs, the timestamps, optionally the evidence again, and a cross-check by each run's own tool. An intact case shows that nothing recorded was changed, not that a finding is true.",
+      "steps": [
+        "Fill Case folder (it follows the case opened in the Case tab).",
+        "Choose the options: re-hash the evidence, the cross-check, a TSA CA bundle, one or two hash algorithms.",
+        "Set the report language, the examiner and (optionally) the case ID; check the custody form, the trusted timestamp and the optional signing certificate.",
+        "Press Start verification and follow the progress bar; Cancel stops it and writes partial reports.",
+        "Read the summary and the Results table, then press Open report or Open run folder."
+      ],
+      "outputs": [
+        "The verification run: <CASE>\\runs\\rv-hub\\<RUN-ID>\\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) and <CASE>\\runs\\rv-hub\\<RUN-ID>\\reports (statistics.json, .html and .pdf per language, one folder per item).",
+        "case-log.jsonl in the case folder gets run_started and run_finished for this run; no evidence file and nothing else in the case is changed.",
+        "Only when the case log is broken is the run written to Output folder if the case log is broken instead.",
+        "On screen: progress, elapsed and remaining time, counts by severity, finding codes, the Results table (item, kind, status, findings) and the warnings.",
+        "Session log: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl records the options and the start; the options also go into the run's own audit log."
+      ],
+      "field": {
+        "case_dir": {
+          "meaning": "The case folder to verify (the folder that holds case.json).",
+          "input": "A folder path, for example E:\\CASE-014, or Browse...; filled with the case opened in the Case tab.",
+          "required": "yes",
+          "validation": "Empty (Start verification stays disabled), not a case folder, or a Case ID of another case."
+        },
+        "rehash": {
+          "meaning": "Reads every registered evidence file again and compares its hashes with the registry.",
+          "input": "Tick to re-hash (slower on large evidence).",
+          "required": "no",
+          "default": "unticked"
+        },
+        "evidence_dir": {
+          "meaning": "Where the evidence copies are now, for the re-hash, when they are not at their registered path. Shared with the Case tab.",
+          "input": "A folder path or Browse... (enabled when the re-hash is ticked).",
+          "required": "no",
+          "default": "empty (the registered paths)",
+          "validation": "A folder that does not exist is refused."
+        },
+        "crosscheck": {
+          "meaning": "Asks each run's own tool (installed and Rakvor-signed) to verify its logs too, and reports when it disagrees.",
+          "input": "Tick or untick.",
+          "required": "no",
+          "default": "ticked"
+        },
+        "tsa_ca": {
+          "meaning": "PEM or DER root certificates used to check the TSA certificate chain of every timestamp token (--tsa-ca).",
+          "input": "A .pem, .crt, .cer or .der file, or Browse...; leave empty to skip the chain check.",
+          "required": "no",
+          "default": "empty (chain not checked)",
+          "validation": "A file that does not exist or cannot be read: the start is refused with a message."
+        },
+        "hashes": {
+          "meaning": "The hash algorithms of the re-hash and of the run's own files.",
+          "input": "Tick one or two of md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 at start); with two ticked the others are disabled.",
+          "required": "yes",
+          "validation": "No algorithm or more than two (the last box cannot be unticked)."
+        },
+        "report_lang": {
+          "meaning": "Language of the reports: English, Español, Français or all three.",
+          "input": "Pick in the list.",
+          "required": "no",
+          "default": "English"
+        },
+        "out_dir": {
+          "meaning": "Where the run is written only if the case log is broken; otherwise it always goes into the case folder.",
+          "input": "A folder path, for example D:\\rakvor-out.",
+          "required": "no",
+          "default": "rakvor-out"
+        },
+        "examiner": {
+          "meaning": "Your name as recorded in the audit log and the reports.",
+          "input": "Free text, for example Examiner 1.",
+          "required": "no",
+          "default": "your Windows user name"
+        },
+        "case_id": {
+          "meaning": "The case identifier, checked against case.json.",
+          "input": "Text, for example CASE-2026-014; leave empty to use the case's own id.",
+          "required": "no",
+          "default": "empty (the id in case.json)",
+          "validation": "An id of another case is refused."
+        },
+        "jurisdiction": {
+          "meaning": "The custody form written with the reports: Colombia (Fiscalia) or France (scelle).",
+          "input": "Pick in the list.",
+          "required": "no",
+          "default": "Colombia"
+        },
+        "tsa": {
+          "meaning": "Adds a trusted timestamp (RFC 3161) to the verification run's audit log, from the TSA address shown.",
+          "input": "Tick, and keep or type the TSA address (an http:// or https:// URL).",
+          "required": "no",
+          "default": "ticked, DigiCert's TSA address",
+          "validation": "TSA unreachable: the run goes on and a warning says the timestamp is missing (add it later with rv-hub timestamp)."
+        },
+        "sign_cert": {
+          "meaning": "Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it.",
+          "input": "A file path or Browse...; leave empty for unsigned PDFs.",
+          "required": "no",
+          "default": "empty (PDFs not signed)",
+          "validation": "A file that does not exist: the start is refused with a message."
+        },
+        "sign_pass": {
+          "meaning": "The password of the signing certificate. Kept in memory only, never written to a log.",
+          "input": "The certificate's password.",
+          "required": "no",
+          "default": "empty",
+          "validation": "A wrong password: the certificate cannot be opened and an error is shown."
+        },
+        "start": {
+          "meaning": "Starts the verification with the settings shown; they are locked while it runs.",
+          "input": "Click (enabled when Case folder is filled).",
+          "required": "button"
+        },
+        "cancel": {
+          "meaning": "Stops the verification after the current item; partial reports are written and the cancellation is in the audit log.",
+          "input": "Click (shown while it runs).",
+          "required": "button"
+        },
+        "open_report": {
+          "meaning": "Opens the run's statistics page (HTML report).",
+          "input": "Click after the run.",
+          "required": "button"
+        },
+        "open_run_folder": {
+          "meaning": "Opens <CASE>\\runs\\rv-hub\\<RUN-ID>.",
+          "input": "Click after the run.",
+          "required": "button"
+        }
+      }
+    }
   }
 }
