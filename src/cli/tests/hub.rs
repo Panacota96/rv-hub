@@ -933,3 +933,33 @@ fn launch_of_a_rakvor_signed_tool_needs_no_confirmation() {
     assert_eq!(rec.0.borrow().len(), 1);
     assert!(String::from_utf8(e).unwrap().contains("signed_other_root"));
 }
+
+/// HUB-QA-10: with the release check turned off, `install` contacts nothing and exits 1, and the refusal is in
+/// the session log like any other (`install_failed`, code `disabled`).
+#[test]
+fn install_turned_off_is_recorded_in_the_session_log() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("hub-data");
+    let o = Command::cargo_bin("rv-hub")
+        .unwrap()
+        .env("RV_HUB_DATA_DIR", &data)
+        .env("RV_NO_UPDATE_CHECK", "1")
+        .args(["install", "rv-report"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("release check turned off"));
+    let entries = session_actions(&data);
+    let failed: Vec<&Value> = entries
+        .iter()
+        .filter(|(a, _)| a == "install_failed")
+        .map(|(_, d)| d)
+        .collect();
+    assert_eq!(failed.len(), 1, "{entries:?}");
+    assert_eq!(failed[0]["code"], "disabled");
+    assert_eq!(failed[0]["tool"], "rv-report");
+    assert!(
+        !entries.iter().any(|(a, _)| a == "install_requested"),
+        "nothing was requested"
+    );
+}

@@ -100,7 +100,7 @@ fn tool_sig_label(lang: &str, tool: &ToolInfo) -> String {
         [(_, _, a), (_, _, b)] if a.key() == b.key() => sig_label(lang, a),
         _ => e
             .iter()
-            .map(|(k, _, s)| format!("{k}: {}", sig_label(lang, s)))
+            .map(|(k, _, s)| i18n::label_value(lang, k, &sig_label(lang, s)))
             .collect::<Vec<_>>()
             .join(", "),
     }
@@ -397,8 +397,9 @@ pub fn tools_cmd(
                         .map(|f| format!(" [{} {}]", f.code, f.severity.key()))
                         .unwrap_or_default();
                     w.line(&format!(
-                        "  {} {kind}: {}{code}{detail}  {}",
+                        "  {} {kind}{}{}{code}{detail}  {}",
                         tool.tool,
+                        i18n::colon(lang),
                         sig_label(lang, s),
                         p.display()
                     ));
@@ -646,8 +647,9 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
     }
     w.line("");
     w.line(&format!(
-        "{}:",
-        i18n::catalog(lang).text("suggest", "title")
+        "{}{}",
+        i18n::catalog(lang).text("suggest", "title"),
+        i18n::colon(lang).trim_end()
     ));
     if suggestions.is_empty() {
         w.line(&format!("  {}", t(lang, "suggest_none")));
@@ -673,7 +675,10 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
         } else {
             format!(" ({})", extra.join("; "))
         };
-        w.line(&format!("  - {what}: {}{extra}", reason(lang, s)));
+        w.line(&format!(
+            "  - {}{extra}",
+            i18n::label_value(lang, &what, &reason(lang, s))
+        ));
     }
     code
 }
