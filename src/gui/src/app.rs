@@ -4,12 +4,13 @@
 
 use crate::state::{
     Badge, CaseModel, HubState, InstallButton, LaunchEnv, LaunchTarget, Phase, ReleaseCheck, Tab,
-    Tone, ToolCard, install_control,
+    Tone, ToolCard, install_control, status_key,
 };
 use eframe::egui;
+use rv_hub_core::i18n::label_value;
 use rv_hub_core::launch::{DetachedSpawner, Spawner};
 use rv_hub_core::report::ItemKind;
-use rv_hub_core::signature::{OsVerifier, SignatureStatus, SignatureVerifier};
+use rv_hub_core::signature::{OsVerifier, SignatureVerifier};
 use rv_hub_core::suggest::Action;
 use rv_hub_core::tools::ToolInfo;
 use rv_hub_core::{Event, HashAlgo, RunConfig, RunSummary, TOOL_VERSION};
@@ -59,8 +60,9 @@ enum InstallMsg {
     /// RV Hub's own installer has started: the window closes so the installer can replace the hub (unless a
     /// verification is running).
     HubInstallerStarted(Box<rv_hub_core::install::Prepared>),
-    /// The tool's installer ended (its exit code), or the install stopped (why).
-    Done(Result<Option<i32>, String>),
+    /// The tool's installer ended (its exit code), or the install stopped (why; worded by the window in the
+    /// interface language).
+    Done(Result<Option<i32>, rv_hub_core::install::InstallError>),
 }
 
 pub struct HubApp {
@@ -82,6 +84,12 @@ pub struct HubApp {
     case_evidence_entry: String,
     verify_evidence_entry: String,
     tsa_ca_entry: String,
+    /// The signing certificate path being typed: applied (trimmed, and audited once) when the field loses the
+    /// focus or Enter is pressed, not at every keystroke (HUB-QA-07).
+    sign_cert_entry: String,
+    /// The height of the tallest card of each row of the Tools tab in the last frame: the cards of a row are
+    /// drawn as tall as that one (HUB-QA-14).
+    card_rows: Vec<f32>,
     /// The latest release of every tool, once the start-up (or Refresh) check finished (rv_hub_core::releases).
     latest: Option<rv_hub_core::releases::Latest>,
     /// The same check as it stands (running, off, finished), read once per frame of the Tools tab: it decides
@@ -141,6 +149,7 @@ impl HubApp {
         let case_evidence_entry = state.verify.evidence_dir.clone();
         let verify_evidence_entry = state.verify.evidence_dir.clone();
         let tsa_ca_entry = state.verify.tsa_ca.clone();
+        let sign_cert_entry = state.verify.sign_cert.clone();
         let mut app = HubApp {
             state,
             verifier,
@@ -158,6 +167,8 @@ impl HubApp {
             case_evidence_entry,
             verify_evidence_entry,
             tsa_ca_entry,
+            sign_cert_entry,
+            card_rows: vec![],
             latest: None,
             release_check: None,
             release_error: None,
@@ -209,6 +220,7 @@ impl HubApp {
         self.case_evidence_entry = self.state.verify.evidence_dir.clone();
         self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
         self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
+        self.sign_cert_entry = self.state.verify.sign_cert.clone();
     }
 
     /// Applies (and so audits) text still being edited in the option fields. Called before the tab changes and
@@ -229,6 +241,10 @@ impl HubApp {
         if tsa != self.state.verify.tsa_ca {
             self.state.verify.set_tsa_ca(&tsa);
         }
+        if norm(&self.sign_cert_entry) != self.state.verify.sign_cert {
+            let cert = self.sign_cert_entry.clone();
+            self.state.verify.set_sign_cert(&cert);
+        }
         self.sync_option_entries();
     }
 
@@ -237,6 +253,7 @@ impl HubApp {
         self.case_evidence_entry = self.state.verify.evidence_dir.clone();
         self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
         self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
+        self.sign_cert_entry = self.state.verify.sign_cert.clone();
     }
 
     // ---- workers ------------------------------------------------------------------------------------------
@@ -279,6 +296,19 @@ impl HubApp {
         if tool == rv_hub_core::TOOL_NAME && self.state.hub_update_blocked().is_some() {
             return;
         }
+        // Already installed at this version or newer (the GUI's counterpart of `rv-hub install`'s check): refused
+        // and recorded as install_not_needed (HUB-QA-04).
+        let title = self
+            .state
+            .tools
+            .iter()
+            .find(|t| t.tool == tool)
+            .map(|t| t.title.clone())
+            .unwrap_or_else(|| tool.clone());
+        if !self.state.check_install_needed(&tool, &title, &version) {
+            return;
+        }
+        let closed = self.state.tr("install_window_closed");
         let (tx, rx) = channel();
         self.install_rx = Some(rx);
         self.installing = Some((tool.clone(), version.clone()));
@@ -294,9 +324,7 @@ impl HubApp {
             let mut log = |a: &str, d: serde_json::Value| {
                 let (reply, answer) = channel();
                 send(InstallMsg::Log(a.to_string(), d, reply));
-                answer
-                    .recv()
-                    .unwrap_or_else(|_| Err("the window closed".to_string()))
+                answer.recv().unwrap_or_else(|_| Err(closed.clone()))
             };
             let temp = install::temp_root();
             let result = match install::prepare(
@@ -308,11 +336,11 @@ impl HubApp {
                 &OsVerifier,
                 &mut log,
             ) {
-                Err(e) => Err(e.to_string()),
+                Err(e) => Err(e),
                 Ok(mut p) => match install::start(&mut p, &mut log) {
                     Err(e) => {
                         install::finish(p, &temp, &mut log);
-                        Err(e.to_string())
+                        Err(e)
                     }
                     Ok(_) if tool == rv_hub_core::TOOL_NAME => {
                         // The download folder stays until a later install (the hub ends first).
@@ -331,7 +359,6 @@ impl HubApp {
         let Some(rx) = &self.install_rx else { return };
         let msgs: Vec<InstallMsg> = rx.try_iter().collect();
         for m in msgs {
-            let (tool, version) = self.installing.clone().unwrap_or_default();
             match m {
                 InstallMsg::Log(a, d, reply) => {
                     let r = self.state.record_step(&a, d);
@@ -344,6 +371,7 @@ impl HubApp {
                 InstallMsg::HubInstallerStarted(p) => {
                     // Checked again: a verification may have started while the installer was downloaded.
                     let blocked = self.state.hub_update_blocked();
+                    let version = self.installing.clone().unwrap_or_default().1;
                     let _ = self.state.record_step(
                         "install_handed_over",
                         rv_hub_core::install::handed_over(&p, blocked.is_none()),
@@ -365,38 +393,49 @@ impl HubApp {
                     return;
                 }
                 InstallMsg::Done(r) => {
-                    let p = [("tool", tool.as_str()), ("version", version.as_str())];
-                    self.state.notice = Some(match r {
-                        Ok(Some(0)) => crate::state::Notice {
-                            tone: Tone::Green,
-                            text: self.state.trf("install_done", &p),
-                        },
-                        Ok(code) => {
-                            let code = code.map_or("-".to_string(), |c| c.to_string());
-                            crate::state::Notice {
-                                tone: Tone::Amber,
-                                text: self.state.trf(
-                                    "install_exit_code",
-                                    &[p[0], p[1], ("code", code.as_str())],
-                                ),
-                            }
-                        }
-                        Err(reason) => crate::state::Notice {
-                            tone: Tone::Red,
-                            text: self.state.trf(
-                                "install_stopped",
-                                &[p[0], p[1], ("reason", reason.as_str())],
-                            ),
-                        },
-                    });
-                    self.installing = None;
-                    self.install_rx = None;
-                    self.state.request_refresh_tools();
+                    self.install_finished(r);
                     rv_hub_core::releases::start_all();
                     return;
                 }
             }
         }
+    }
+
+    /// The install ended (the installer's exit code) or stopped (why): the notice says so, and a new tool list is
+    /// made. Until it arrives no card offers an install or an update (the cards still show the version from before
+    /// the install, HUB-QA-04); a discovery already running started before the installer ended, so its result is
+    /// dropped and a new one runs.
+    fn install_finished(&mut self, r: Result<Option<i32>, rv_hub_core::install::InstallError>) {
+        let (tool, version) = self.installing.take().unwrap_or_default();
+        let p = [("tool", tool.as_str()), ("version", version.as_str())];
+        self.state.notice = Some(match r {
+            Ok(Some(0)) => crate::state::Notice {
+                tone: Tone::Green,
+                text: self.state.trf("install_done", &p),
+            },
+            Ok(code) => {
+                let code = code.map_or("-".to_string(), |c| c.to_string());
+                crate::state::Notice {
+                    tone: Tone::Amber,
+                    text: self
+                        .state
+                        .trf("install_exit_code", &[p[0], p[1], ("code", code.as_str())]),
+                }
+            }
+            Err(e) => {
+                let reason = self.state.install_error_text(&e);
+                crate::state::Notice {
+                    tone: Tone::Red,
+                    text: self.state.trf(
+                        "install_stopped",
+                        &[p[0], p[1], ("reason", reason.as_str())],
+                    ),
+                }
+            }
+        });
+        self.install_rx = None;
+        self.discover_rx = None;
+        self.state.request_refresh_tools();
     }
 
     fn start_verify(&mut self, ctx: &egui::Context) {
@@ -441,10 +480,11 @@ impl HubApp {
                     if let Event::Timestamp { status, reason, .. } = &e
                         && status != "ok"
                     {
-                        self.state
-                            .verify
-                            .warnings
-                            .push(format!("timestamp: {}", reason.as_deref().unwrap_or("-")));
+                        let text = self.state.trf(
+                            "timestamp_warning",
+                            &[("reason", reason.as_deref().unwrap_or("-"))],
+                        );
+                        self.state.verify.warnings.push(text);
                     }
                     self.state.verify.apply(&e)
                 }
@@ -624,9 +664,32 @@ impl HubApp {
             });
         });
         if let Some(n) = self.state.notice.clone() {
-            ui.horizontal(|ui| {
-                ui.colored_label(tone_color(n.tone), &n.text);
-                if ui.small_button("✕").clicked() {
+            // The text wraps in the width left by the dismiss button, so a long notice never widens the window
+            // and the button stays visible (HUB-QA-06); the button is a word, not a symbol the bundled fonts may
+            // lack (HUB-QA-01).
+            let dismiss = self.state.tr("dismiss");
+            ui.horizontal_top(|ui| {
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                let button_w = ui
+                    .ctx()
+                    .fonts_mut(|f| f.layout_no_wrap(dismiss.clone(), font, MIST).size().x)
+                    + 2.0 * ui.spacing().button_padding.x
+                    + ui.spacing().item_spacing.x;
+                let text_w = (ui.available_width() - button_w).max(80.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(text_w, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_max_width(text_w);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(&n.text).color(tone_color(n.tone)),
+                            )
+                            .wrap(),
+                        );
+                    },
+                );
+                if ui.small_button(dismiss).clicked() {
                     self.state.dismiss_notice();
                 }
             });
@@ -704,10 +767,10 @@ impl HubApp {
             ui.colored_label(AMBER, e);
         }
         match &self.state.case {
-            Some(c) => ui.label(format!(
-                "{}: {}",
-                self.state.tr("launch_tip_case"),
-                c.view.dir.display()
+            Some(c) => ui.label(label_value(
+                &self.state.ui_lang,
+                &self.state.tr("launch_tip_case"),
+                &c.view.dir.display().to_string(),
             )),
             None => ui.weak(self.state.tr("launch_tip_no_case")),
         };
@@ -719,12 +782,21 @@ impl HubApp {
             _ => None,
         };
         let per_row = if ui.available_width() > 900.0 { 2 } else { 1 };
-        for row in cards.chunks(per_row) {
+        let rows = cards.len().div_ceil(per_row);
+        self.card_rows.resize(rows, 0.0);
+        for (r, row) in cards.chunks(per_row).enumerate() {
+            // Every card of a row is as tall as the tallest one was in the last frame (HUB-QA-14).
+            let min_h = if per_row > 1 { self.card_rows[r] } else { 0.0 };
+            let mut tallest: f32 = 0.0;
             ui.columns(per_row, |cols| {
                 for (col, card) in cols.iter_mut().zip(row) {
-                    self.tool_card(col, card);
+                    tallest = tallest.max(self.tool_card(col, card, min_h));
                 }
             });
+            if self.card_rows[r] != tallest {
+                self.card_rows[r] = tallest;
+                ui.ctx().request_repaint();
+            }
             ui.add_space(8.0);
         }
         self.folders_section(ui);
@@ -764,18 +836,28 @@ impl HubApp {
         ui.hyperlink_to(self.state.tr("release_page"), page);
     }
 
-    fn tool_card(&mut self, ui: &mut egui::Ui, c: &ToolCard) {
+    /// One tool card, at least `min_h` tall (its content); returns the height its content needs.
+    fn tool_card(&mut self, ui: &mut egui::Ui, c: &ToolCard, min_h: f32) -> f32 {
         let tr = |k: &str| self.state.tr(k);
         let mut launch = false;
         let mut install = None;
         let mut retry = false;
-        let button = install_control(c, self.release_off, &self.release_check);
+        let mut needed: f32 = 0.0;
+        let button = install_control(
+            c,
+            self.release_off,
+            &self.release_check,
+            self.state.discovering,
+        );
+        let status = tr(status_key(c, self.state.discovered));
         ui.scope(|ui| {
             if !c.installed {
                 ui.multiply_opacity(0.45);
             }
             Self::card_frame().show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
+                ui.set_min_height(min_h);
+                let top = ui.cursor().top();
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(&c.title).strong().size(17.0));
                     ui.weak(&c.tool);
@@ -786,19 +868,11 @@ impl HubApp {
                                 &tr(c.badge.label_key()),
                                 tone_color(c.badge.tone()),
                             );
-                            let detail = match &c.signature {
-                                SignatureStatus::SignedOtherRoot { root_sha256 } => {
-                                    format!("root SHA-256 {root_sha256}")
-                                }
-                                SignatureStatus::Invalid { reason }
-                                | SignatureStatus::NotChecked { reason } => reason.clone(),
-                                _ => String::new(),
-                            };
-                            if !detail.is_empty() {
+                            if let Some(detail) = self.state.signature_detail(&c.signature) {
                                 r.on_hover_text(detail);
                             }
                         } else {
-                            Self::pill(ui, &tr("not_installed"), GREY);
+                            Self::pill(ui, &status, GREY);
                         }
                     });
                 });
@@ -807,15 +881,18 @@ impl HubApp {
                 }
                 if c.installed {
                     let sources: Vec<String> = c.sources.iter().map(|k| tr(k)).collect();
+                    let lang = &self.state.ui_lang;
                     ui.label(format!(
-                        "{}: {}   ·   {}: {}",
-                        tr("version"),
-                        c.version.clone().unwrap_or_else(|| tr("version_unknown")),
-                        tr("source"),
-                        sources.join(", ")
+                        "{}   ·   {}",
+                        label_value(
+                            lang,
+                            &tr("version"),
+                            &c.version.clone().unwrap_or_else(|| tr("version_unknown"))
+                        ),
+                        label_value(lang, &tr("source"), &sources.join(", "))
                     ));
                     ui.label(
-                        egui::RichText::new(format!("{}: {}", tr("install_path"), c.path))
+                        egui::RichText::new(label_value(lang, &tr("install_path"), &c.path))
                             .weak()
                             .monospace()
                             .size(11.5),
@@ -828,7 +905,7 @@ impl HubApp {
                         ui.colored_label(AMBER, w);
                     }
                 } else {
-                    ui.label(tr("not_installed"));
+                    ui.label(&status);
                     self.release_line(ui, c);
                     ui.add_space(14.0);
                 }
@@ -860,6 +937,10 @@ impl HubApp {
                         ui.set_opacity(1.0);
                         match &button {
                             InstallButton::Hidden => {}
+                            InstallButton::Discovering => {
+                                ui.spinner();
+                                ui.weak(tr("discovering_installed"));
+                            }
                             InstallButton::Available(v) => {
                                 let install_label = if c.installed {
                                     self.state.trf("install_update", &[("latest", v.as_str())])
@@ -903,6 +984,7 @@ impl HubApp {
                         }
                     });
                 });
+                needed = ui.cursor().top() - top;
             });
         });
         if launch && let Some(i) = c.tool_index {
@@ -920,6 +1002,7 @@ impl HubApp {
             );
             rv_hub_core::releases::start_all();
         }
+        needed
     }
 
     fn folders_section(&mut self, ui: &mut egui::Ui) {
@@ -1145,6 +1228,10 @@ impl HubApp {
             Some("install_off")
         } else if self.installing.is_some() {
             Some("installing_other")
+        } else if self.state.discovering && !p.is_hub() {
+            // The tool list is being refreshed: whether (and at which version) the tool is installed is not
+            // known yet.
+            Some("install_wait_discovery")
         } else if p.is_hub() {
             self.state.hub_update_blocked()
         } else {
@@ -1173,11 +1260,13 @@ impl HubApp {
 
     fn case_tab(&mut self, ui: &mut egui::Ui) {
         Self::section_title(ui, self.state.tr("case_title"));
-        ui.horizontal(|ui| {
+        // Wrapped rows: at the minimum window size the buttons go to the next line instead of being cut off
+        // (HUB-QA-13).
+        ui.horizontal_wrapped(|ui| {
             let r = ui.add(
                 egui::TextEdit::singleline(&mut self.case_entry)
                     .hint_text(self.state.tr("case_open_hint"))
-                    .desired_width(380.0),
+                    .desired_width(380.0_f32.min(ui.available_width())),
             );
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             #[cfg(windows)]
@@ -1234,12 +1323,12 @@ impl HubApp {
             self.state.open_case(&d.display().to_string());
             self.sync_entries();
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(self.state.tr("create_case"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.create_entry)
                     .hint_text(self.state.tr("create_hint"))
-                    .desired_width(300.0),
+                    .desired_width(300.0_f32.min(ui.available_width())),
             );
             #[cfg(windows)]
             if ui.button(self.state.tr("browse")).clicked()
@@ -1391,13 +1480,14 @@ impl HubApp {
     /// Where the evidence copies are now: the suggestions read a file's content there when it is not at its
     /// registered path (`rv-hub case --evidence-dir`); the same value is the Verify tab's re-hash folder.
     fn evidence_dir_row(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(self.state.tr("evidence_dir"));
             let hint = self.state.tr("case_evidence_dir_hint");
+            // Wide enough for the whole hint when the window allows it (HUB-QA-13).
             let r = ui.add(
                 egui::TextEdit::singleline(&mut self.case_evidence_entry)
                     .hint_text(hint)
-                    .desired_width(300.0),
+                    .desired_width(560.0_f32.min(ui.available_width())),
             );
             if !r.has_focus() && !r.lost_focus() {
                 self.case_evidence_entry = self.state.verify.evidence_dir.clone();
@@ -1456,16 +1546,23 @@ impl HubApp {
                     .monospace()
                     .weak(),
             );
+            let lang = &self.state.ui_lang;
             ui.weak(format!(
-                "{}: {}   ·   {}: {}   ·   {}",
-                tr("created"),
-                c.view
-                    .created_utc
-                    .as_deref()
-                    .map(crate::state::case::short_utc)
-                    .unwrap_or_else(|| "—".into()),
-                tr("read_at"),
-                crate::state::case::short_utc(&c.read_utc),
+                "{}   ·   {}   ·   {}",
+                label_value(
+                    lang,
+                    &tr("created"),
+                    &c.view
+                        .created_utc
+                        .as_deref()
+                        .map(crate::state::case::short_utc)
+                        .unwrap_or_else(|| "—".into())
+                ),
+                label_value(
+                    lang,
+                    &tr("read_at"),
+                    &crate::state::case::short_utc(&c.read_utc)
+                ),
                 tr("read_only_note")
             ));
         });
@@ -1787,10 +1884,17 @@ impl HubApp {
                     ui.end_row();
                     ui.label(l_cert);
                     ui.horizontal(|ui| {
-                        let mut path = v.sign_cert.clone();
-                        let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(220.0));
-                        if r.lost_focus() || r.changed() {
-                            v.set_sign_cert(&path);
+                        // Typed into a buffer (spaces kept); applied, trimmed and audited once when the field
+                        // loses the focus or Enter is pressed (HUB-QA-07).
+                        let r = ui.add(
+                            egui::TextEdit::singleline(&mut self.sign_cert_entry)
+                                .desired_width(220.0),
+                        );
+                        if r.lost_focus() {
+                            v.set_sign_cert(&self.sign_cert_entry);
+                            self.sign_cert_entry = v.sign_cert.clone();
+                        } else if !r.has_focus() {
+                            self.sign_cert_entry = v.sign_cert.clone();
                         }
                         #[cfg(windows)]
                         if ui.button(&l_browse).clicked()
@@ -1799,6 +1903,7 @@ impl HubApp {
                                 .pick_file()
                         {
                             v.set_sign_cert(&f.display().to_string());
+                            self.sign_cert_entry = v.sign_cert.clone();
                         }
                         let _ = &l_browse;
                     });
@@ -1855,13 +1960,13 @@ impl HubApp {
         let live = self.started.map(|s| s.elapsed().as_millis() as u64);
         ui.label(v.timing_text(live));
         if !v.current_item.is_empty() {
-            ui.weak(format!("{}: {}", v.tr("now"), v.current_item));
+            ui.weak(label_value(&v.ui_lang, &v.tr("now"), &v.current_item));
         }
         let mut open_report = false;
         let mut open_run = false;
         match &v.phase {
             Phase::Failed(e) => {
-                ui.colored_label(RED, format!("{}: {}", v.tr("failed"), e));
+                ui.colored_label(RED, label_value(&v.ui_lang, &v.tr("failed"), e));
             }
             Phase::Finished | Phase::Cancelled => {
                 if let Some(o) = v.outcome.clone() {
@@ -1872,19 +1977,19 @@ impl HubApp {
                     };
                     ui.label(egui::RichText::new(title).color(CYAN).strong());
                     ui.label(format!(
-                        "{} {} · {} {} · {}: {} / {} / {} / {}",
+                        "{} {} · {} {} · {}",
                         o.items,
                         v.tr("files"),
                         o.errors,
                         v.tr("errors"),
-                        v.tr("findings"),
-                        o.high,
-                        o.medium,
-                        o.low,
-                        o.info
+                        label_value(
+                            &v.ui_lang,
+                            &v.tr("findings"),
+                            &format!("{} / {} / {} / {}", o.high, o.medium, o.low, o.info)
+                        )
                     ));
                     if !v.codes.is_empty() {
-                        ui.label(format!("{}: {}", v.tr("codes"), v.codes.join(", ")));
+                        ui.label(label_value(&v.ui_lang, &v.tr("codes"), &v.codes.join(", ")));
                     }
                     ui.horizontal(|ui| {
                         open_report = ui.button(v.tr("open_report")).clicked();
@@ -2022,7 +2127,7 @@ impl eframe::App for HubApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rv_hub_core::signature::StaticVerifier;
+    use rv_hub_core::signature::{SignatureStatus, StaticVerifier};
 
     fn app(root: &Path) -> HubApp {
         let mut state = HubState::new(vec![root.join("hub-data")], "Examiner Test");
@@ -2141,6 +2246,83 @@ mod tests {
         assert!(a.install_rx.is_none());
         assert!(a.state.pending_install.is_some());
         assert!(!a.state.audited_actions().contains(&"ui_install_confirmed"));
+    }
+
+    /// HUB-QA-04: when an install ends the tool list is made again, and until it arrives the card of the tool
+    /// just installed offers no update (it still shows the old version); a discovery started before the end is
+    /// dropped. HUB-QA-08: a release whose files are not published yet is said so, in the interface language.
+    #[test]
+    fn after_an_install_no_card_offers_an_update_until_the_list_is_refreshed() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        let mut t =
+            crate::state::testing::fake_tool(d.path(), "rv-imgauth", SignatureStatus::SignedRakvor);
+        t.version = Some("0.4.2".into());
+        a.state.apply_discovery(vec![t]);
+        let (_tx, rx) = channel::<Vec<ToolInfo>>();
+        a.discover_rx = Some(rx);
+        a.installing = Some(("rv-imgauth".into(), "0.4.3".into()));
+        a.install_finished(Ok(Some(0)));
+        assert!(a.installing.is_none() && a.install_rx.is_none());
+        assert!(a.state.discovering && a.discover_rx.is_none());
+        assert_eq!(a.state.notice.as_ref().unwrap().tone, Tone::Green);
+        let latest = Some(Some(Some(
+            [("rv-imgauth".to_string(), Ok("0.4.3".to_string()))]
+                .into_iter()
+                .collect(),
+        )));
+        let card = a
+            .state
+            .cards
+            .iter()
+            .find(|c| c.tool == "rv-imgauth")
+            .unwrap();
+        assert_eq!(card.version.as_deref(), Some("0.4.2"), "the old list");
+        assert_eq!(
+            install_control(card, false, &latest, a.state.discovering),
+            InstallButton::Hidden
+        );
+        // The dialog cannot start an install of a tool while the list is being made.
+        a.state
+            .request_install("rv-imgauth", "RV ImgAuth", "0.4.3", Some("0.4.2"), "tools");
+        let p = a.state.pending_install.clone().unwrap();
+        assert_eq!(a.install_blocked(&p), Some("install_wait_discovery"));
+        a.state.cancel_install();
+
+        a.state.set_ui_lang("fr");
+        a.installing = Some(("rv-imgauth".into(), "0.4.3".into()));
+        a.install_finished(Err(rv_hub_core::install::InstallError::NotPublished {
+            file: "SHA256SUMS".into(),
+        }));
+        let n = a.state.notice.clone().unwrap();
+        assert_eq!(n.tone, Tone::Red);
+        assert!(n.text.contains("pas encore publi"), "{}", n.text);
+    }
+
+    /// HUB-QA-07: a signing-certificate path is typed into a buffer (spaces kept while typing) and applied,
+    /// trimmed and audited once, when it is committed (focus lost, Enter, tab change, start).
+    #[test]
+    fn the_signing_certificate_keeps_spaces_and_is_audited_once() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        for typed in [r"C:\My", r"C:\My ", r"C:\My Certs\a.p12 "] {
+            a.sign_cert_entry = typed.to_string();
+            assert!(
+                a.state.verify.sign_cert.is_empty(),
+                "not applied while typing"
+            );
+        }
+        a.commit_entries();
+        assert_eq!(a.state.verify.sign_cert, r"C:\My Certs\a.p12");
+        assert_eq!(a.sign_cert_entry, r"C:\My Certs\a.p12");
+        a.commit_entries();
+        assert_eq!(
+            verify_actions(&a)
+                .iter()
+                .filter(|x| *x == "ui_signing_certificate_changed")
+                .count(),
+            1
+        );
     }
 
     #[test]
