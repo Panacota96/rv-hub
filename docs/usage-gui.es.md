@@ -67,6 +67,17 @@ desactivado con *Comprobando la última versión…* mientras la comprobación s
 comprobación falló; o una nota de que la instalación desde el hub está desactivada (marque *Buscar versiones
 nuevas* para volver a activarla). Las comprobaciones están en [usage.es.md](usage.es.md) (2.7).
 
+Mientras se hace la lista de herramientas (al arrancar) o se actualiza (tras una instalación, **Actualizar** o una
+carpeta añadida), ninguna tarjeta ofrece instalar ni actualizar: una tarjeta que aún no se sabe si está instalada
+dice *Buscando herramientas instaladas…*, y el botón **Instalar** del diálogo espera a que la lista se conozca. Una
+instalación de la versión ya instalada (o de una anterior) se rechaza y se registra (`install_not_needed`), como
+hace `rv-hub install`. Cuando una versión aparece antes de que se suban sus archivos (`SHA256SUMS` o `setup.exe`
+responden HTTP 404), el aviso dice que los archivos de la versión aún no están publicados: vuelva a intentarlo en
+unos minutos.
+
+Los mensajes (una herramienta iniciada, una instalación terminada, un error) aparecen en un aviso bajo las
+pestañas. Un aviso largo se ajusta al ancho de la ventana; **Cerrar**, a su lado, lo cierra.
+
 ## Caso
 
 ![Pestaña Caso](images/hub-case.png)
@@ -105,6 +116,8 @@ comprueba para una cadena de certificados de la TSA hasta esas raíces en el gen
 firma de la TSA y la cadena se indica como no comprobada; un paquete ilegible se rechaza antes de que empiece la
 ejecución), 1 o 2 algoritmos de hash, el idioma de los informes, el perito y el id del caso, y la sección de confianza
 (sello de tiempo confiable, certificado de firma de PDF y contraseña —solo en memoria— y el formato de custodia).
+La ruta del certificado de firma se aplica (y se registra una vez) al salir del campo o pulsar Intro, así que una
+ruta con espacios se puede escribir tal cual.
 
 **Iniciar verificación** muestra el progreso, el tiempo transcurrido (siempre en movimiento), el tiempo restante
 estimado y **Cancelar**. La tabla de resultados tiene una fila por elemento —el registro del caso, cada ejecución, cada

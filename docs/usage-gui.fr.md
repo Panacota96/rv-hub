@@ -6,7 +6,7 @@ Lancez **RV Hub** depuis le menu Démarrer (« Rakvor ») ou double-cliquez sur 
 L'application fonctionne aussi sur des machines virtuelles sans pilote graphique (rendu logiciel).
 `rv-hub-gui.exe --case-dir E:\CASE-014`, ou un dossier d'affaire déposé sur l'icône, ouvre cette affaire au démarrage.
 
-Une fenêtre, trois onglets : **Outils** (quels outils Rakvor sont installés et dignes de confiance), **Dossier** (ce
+Une fenêtre, trois onglets : **Outils** (quels outils Rakvor sont installés et dignes de confiance), **Affaire** (ce
 qui a été fait et ce qui reste à faire) et **Vérifier** (vérification de toute l'affaire). La langue de l'interface
 (English, Español, Français) se choisit en haut à droite et change tous les libellés d'un coup ; elle est indépendante
 de la langue des rapports. Ce que fait chaque bouton et ce qu'il écrit, tâche par tâche :
@@ -69,13 +69,24 @@ vérification ; la raison et **Réessayer** si la vérification a échoué ; ou 
 depuis le hub est désactivée (cochez *Rechercher les nouvelles versions* pour la réactiver). Les contrôles sont
 dans [usage.fr.md](usage.fr.md) (2.7).
 
-## Dossier
+Pendant que la liste des outils est établie (au démarrage) ou actualisée (après une installation, **Actualiser** ou
+un dossier ajouté), aucune carte ne propose d'installer ni de mettre à jour : une carte dont on ne sait pas encore
+si l'outil est installé indique *Recherche des outils installés…*, et le bouton **Installer** du dialogue attend
+que la liste soit connue. L'installation de la version déjà installée (ou d'une plus ancienne) est refusée et
+enregistrée (`install_not_needed`), comme le fait `rv-hub install`. Quand une version est listée avant que ses
+fichiers ne soient téléversés (`SHA256SUMS` ou `setup.exe` répond HTTP 404), l'avis indique que les fichiers de la
+version ne sont pas encore publiés : réessayez dans quelques minutes.
 
-![Onglet Dossier](images/hub-case.png)
+Les messages (un outil démarré, une installation terminée, une erreur) apparaissent dans un avis sous les onglets.
+Un avis long revient à la ligne à la largeur de la fenêtre ; **Fermer**, à côté, le ferme.
+
+## Affaire
+
+![Onglet Affaire](images/hub-case.png)
 
 - **Ouvrir** un dossier d'affaire (le dossier avec `case.json`) : saisissez-le ou collez-le, utilisez *Parcourir…*,
   choisissez une des affaires **Récents**, ou déposez le dossier sur la fenêtre.
-- **Créer un dossier** lance rv-hashinv sur un dossier vide (ou nouveau) : l'outil d'enregistrement crée `case.json`.
+- **Créer une affaire** lance rv-hashinv sur un dossier vide (ou nouveau) : l'outil d'enregistrement crée `case.json`.
   RV Hub n'écrit jamais `case.json` lui-même.
 - L'en-tête affiche l'identifiant de l'affaire, la juridiction (fiche de possession) et un contrôle rapide de la chaîne
   du journal de l'affaire.
@@ -107,7 +118,8 @@ contrôlé pour une chaîne de certificats de la TSA jusqu'à ces racines au gen
 la TSA est contrôlée et la chaîne est indiquée comme non contrôlée ; un paquet illisible est refusé avant le début de
 l'exécution), 1 ou 2 algorithmes d'empreinte, la langue des rapports, l'expert et la référence de l'affaire, et la
 section confiance (horodatage, certificat de signature des PDF et mot de passe — en mémoire seulement — et la fiche de
-possession).
+possession). Le chemin du certificat de signature est appliqué (et enregistré une fois) quand vous quittez le champ
+ou appuyez sur Entrée : un chemin avec des espaces peut être saisi tel quel.
 
 **Lancer la vérification** affiche la progression, le temps écoulé (toujours en mouvement), le temps restant estimé et
 **Annuler**. Le tableau des résultats a une ligne par élément — le journal de l'affaire, chaque exécution, chaque
