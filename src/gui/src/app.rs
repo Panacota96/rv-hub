@@ -634,7 +634,7 @@ impl HubApp {
             }
             // The "How to use" panel of the current tab (help.rs; R-045).
             ui.add_space(12.0);
-            self.help.button(ui, help_screen(self.state.tab));
+            self.help.how_to_use(ui, help_screen(self.state.tab));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.weak(self.state.tr("audit_note"));
             });
@@ -870,8 +870,7 @@ impl HubApp {
                 .min_size(egui::vec2(96.0, 26.0));
                 ui.horizontal_wrapped(|ui| {
                     let r = ui.add_enabled(c.can_launch(), b).on_hover_text(tip);
-                    if self.help.field_tip(r, "tools", "launch").clicked()
-                    {
+                    if self.help.field_tip(r, "tools", "launch").clicked() {
                         launch = true;
                     }
                     // The install control is drawn at full opacity on a dimmed (not installed) card, so that it
@@ -893,8 +892,7 @@ impl HubApp {
                                 let r = ui
                                     .add_enabled(self.installing.is_none(), ib)
                                     .on_hover_text(tr("install_help"));
-                                if self.help.field_tip(r, "tools", "install").clicked()
-                                {
+                                if self.help.field_tip(r, "tools", "install").clicked() {
                                     install = Some(v.clone());
                                 }
                             }

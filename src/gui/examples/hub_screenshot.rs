@@ -2,6 +2,7 @@
 //!
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- docs/images/hub-tools.png tools [en|es|fr]
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- docs/images/hub-case.png case [en|es|fr]
+//!     cargo run -p rv-hub-gui --example hub_screenshot -- hub-help.png verify en help   (the "How to use" panel)
 //!
 //! The discovery is faked: the six Rakvor tools at their released versions (rv-hashinv 0.4.2, rv-pdfauth 0.4.2,
 //! rv-rsmf 0.3.2, rv-imgauth 0.3.2, rv-certcheck 0.2.3, rv-mailauth 0.2.1), all Rakvor-signed except one unsigned portable copy of
@@ -204,6 +205,7 @@ fn main() {
     let target = std::path::PathBuf::from(args.next().unwrap_or_else(|| "hub.png".into()));
     let tab = args.next().unwrap_or_else(|| "tools".into());
     let ui_lang = args.next().unwrap_or_else(|| "en".into());
+    let show_help = args.next().as_deref() == Some("help");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tmp = std::env::temp_dir().join(format!("rv-hub-screenshot-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -217,10 +219,17 @@ fn main() {
         s.open_case(&case.display().to_string());
         s.set_tab(Tab::Case);
     }
+    if tab == "verify" {
+        s.set_tab(Tab::Verify);
+    }
     s.set_ui_lang(&ui_lang);
     s.notice = None;
     let verifier = StaticVerifier::always(SignatureStatus::SignedRakvor);
     let mut app = HubApp::from_parts(s, Box::new(verifier), Box::new(NoSpawn));
+    if show_help {
+        let screen = rv_hub_gui::app::help_screen(app.state().tab);
+        app.help_mut().open(screen);
+    }
 
     let ctx = egui::Context::default();
     let mut textures: HashMap<TextureId, Tex> = HashMap::new();

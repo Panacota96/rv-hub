@@ -191,7 +191,11 @@ impl Help {
     pub fn field_label(&self, screen: &str, id: &str) -> String {
         let key = self.registered(screen, id).map_or(id, |f| f.label);
         let label = text_of(&self.root()["ui"][key]);
-        let label = if label.is_empty() { key.to_string() } else { label };
+        let label = if label.is_empty() {
+            key.to_string()
+        } else {
+            label
+        };
         if self.required(screen, id) {
             format!("{label}{REQUIRED_MARK}")
         } else {
@@ -218,7 +222,7 @@ impl Help {
     }
 
     /// The "How to use" button for the top bar; opens the panel on `screen`.
-    pub fn button(&mut self, ui: &mut egui::Ui, screen: &str) {
+    pub fn how_to_use(&mut self, ui: &mut egui::Ui, screen: &str) {
         let b = egui::Button::new(egui::RichText::new(self.panel("open")).strong())
             .stroke(egui::Stroke::new(1.5, ui.visuals().hyperlink_color))
             .min_size(egui::vec2(110.0, 28.0));
@@ -280,7 +284,9 @@ impl Help {
                 ui.separator();
                 ui.horizontal(|ui| {
                     close = ui
-                        .add(egui::Button::new(egui::RichText::new(self.panel("close")).strong()))
+                        .add(egui::Button::new(
+                            egui::RichText::new(self.panel("close")).strong(),
+                        ))
                         .clicked();
                     ui.weak(self.panel("escape"));
                 });
@@ -317,7 +323,11 @@ impl Help {
                     .color(ui.visuals().hyperlink_color),
             );
         };
-        ui.label(egui::RichText::new(text_of(&h["title"])).strong().size(18.0));
+        ui.label(
+            egui::RichText::new(text_of(&h["title"]))
+                .strong()
+                .size(18.0),
+        );
         heading(ui, self.panel("purpose"));
         ui.add(egui::Label::new(text_of(&h["purpose"])).wrap());
         heading(ui, self.panel("steps"));
@@ -364,7 +374,9 @@ impl Help {
         ui.add(egui::Label::new(egui::RichText::new(self.panel("read_only")).italics()).wrap());
         heading(ui, self.panel("guide"));
         let path = self.guide_path();
-        ui.add(egui::Label::new(egui::RichText::new(path.display().to_string()).monospace()).wrap());
+        ui.add(
+            egui::Label::new(egui::RichText::new(path.display().to_string()).monospace()).wrap(),
+        );
         if path.is_file() {
             if ui.button(self.panel("guide_open")).clicked() {
                 return Some(path);
@@ -446,10 +458,9 @@ pub fn problems(catalog: Catalog, screens: &[Screen], langs: &[&str]) -> Vec<Str
             }
             for k in ["steps", "outputs"] {
                 match (list(&h[k]), list(&catalog(first)["help"][s.id][k])) {
-                    (None, _) => out.push(format!(
-                        "{lang}: help.{}.{k} must be a list of texts",
-                        s.id
-                    )),
+                    (None, _) => {
+                        out.push(format!("{lang}: help.{}.{k} must be a list of texts", s.id))
+                    }
                     (Some(n), Some(m)) if n != m => out.push(format!(
                         "{lang}: help.{}.{k} has {n} items, {first} has {m}",
                         s.id
@@ -491,7 +502,12 @@ pub fn problems(catalog: Catalog, screens: &[Screen], langs: &[&str]) -> Vec<Str
                     out.push(format!("{lang}: help.{}.{k} is not a help key", s.id));
                 }
             }
-            for id in h["field"].as_object().map(|o| o.keys()).into_iter().flatten() {
+            for id in h["field"]
+                .as_object()
+                .map(|o| o.keys())
+                .into_iter()
+                .flatten()
+            {
                 if !s.fields.iter().any(|f| f.id == id) {
                     out.push(format!(
                         "{lang}: help.{}.field.{id} is orphaned (not in the registry)",
@@ -594,7 +610,11 @@ pub fn markdown(catalog: Catalog, screens: &[Screen], lang: &str) -> String {
     let mut o = String::new();
     for s in screens {
         let x = &root["help"][s.id];
-        o.push_str(&format!("### {}\n\n{}\n\n", md(&text_of(&x["title"])), md(&text_of(&x["purpose"]))));
+        o.push_str(&format!(
+            "### {}\n\n{}\n\n",
+            md(&text_of(&x["title"])),
+            md(&text_of(&x["purpose"]))
+        ));
         for (n, step) in x["steps"].as_array().into_iter().flatten().enumerate() {
             o.push_str(&format!("{}. {}\n", n + 1, md(&text_of(step))));
         }

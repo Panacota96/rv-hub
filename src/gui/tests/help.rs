@@ -38,7 +38,11 @@ fn frame(app: &mut HubApp, ctx: &egui::Context, events: Vec<egui::Event>) {
 fn app(dir: &Path) -> HubApp {
     let mut s = HubState::new(vec![dir.join("hub-data")], "Examiner Test");
     s.apply_discovery(vec![
-        fake_tool(&dir.join("tools"), "rv-hashinv", SignatureStatus::SignedRakvor),
+        fake_tool(
+            &dir.join("tools"),
+            "rv-hashinv",
+            SignatureStatus::SignedRakvor,
+        ),
         fake_tool(&dir.join("tools"), "rv-pdfauth", SignatureStatus::Unsigned),
     ]);
     s.settings.user_folders = vec![dir.join("portable")];
@@ -61,7 +65,10 @@ fn help_data_is_complete_in_every_language_and_nothing_is_orphaned() {
         fields: &[help::field("no_such_field", "refresh")],
     }];
     let p = help::problems(CATALOG, EXTRA, LANGS);
-    assert!(p.iter().any(|l| l.contains("no_such_field.meaning is missing")));
+    assert!(
+        p.iter()
+            .any(|l| l.contains("no_such_field.meaning is missing"))
+    );
     assert!(p.iter().any(|l| l.contains("help.case is orphaned")));
     assert!(p.iter().any(|l| l.contains("field.refresh is orphaned")));
 }
@@ -121,10 +128,20 @@ fn required_fields_are_marked_in_the_form() {
         let ui = &rv_hub_core::i18n::catalog(lang).root()["ui"];
         assert_eq!(
             h.field_label("verify", "case_dir"),
-            format!("{}{}", ui["case_dir"].as_str().unwrap(), help::REQUIRED_MARK)
+            format!(
+                "{}{}",
+                ui["case_dir"].as_str().unwrap(),
+                help::REQUIRED_MARK
+            )
         );
-        assert_eq!(h.field_label("verify", "examiner"), ui["examiner"].as_str().unwrap());
-        assert_eq!(h.field_label("tools", "refresh"), ui["refresh"].as_str().unwrap());
+        assert_eq!(
+            h.field_label("verify", "examiner"),
+            ui["examiner"].as_str().unwrap()
+        );
+        assert_eq!(
+            h.field_label("tools", "refresh"),
+            ui["refresh"].as_str().unwrap()
+        );
     }
 }
 
@@ -168,12 +185,16 @@ fn quick_guides_field_reference_is_generated_from_the_help_data() {
     for lang in LANGS {
         let p = guide_path(lang);
         // A Windows checkout may hold CRLF copies: compare the text, not the line endings.
-        let doc = std::fs::read_to_string(&p).unwrap().replace("
-", "
-");
+        let doc = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
         let block = help::markdown(CATALOG, SCREENS, lang);
-        let want = help::replace_block(&doc, &block)
-            .unwrap_or_else(|| panic!("{}: no {} ... {} block", p.display(), help::BEGIN, help::END));
+        let want = help::replace_block(&doc, &block).unwrap_or_else(|| {
+            panic!(
+                "{}: no {} ... {} block",
+                p.display(),
+                help::BEGIN,
+                help::END
+            )
+        });
         if bless {
             std::fs::write(&p, &want).unwrap();
         } else {
@@ -181,6 +202,21 @@ fn quick_guides_field_reference_is_generated_from_the_help_data() {
                 doc == want,
                 "{} is out of date: run RAKVOR_BLESS_DOCS=1 cargo test -p rv-hub-gui --test help",
                 p.display()
+            );
+        }
+    }
+}
+
+/// The panel's own controls are drawn in help.rs (not scanned by the docs test): the guides name them.
+#[test]
+fn quick_guides_name_the_help_button_and_close() {
+    for lang in LANGS {
+        let doc = std::fs::read_to_string(guide_path(lang)).unwrap();
+        for k in ["open", "close", "guide_open"] {
+            let label = CATALOG(lang)["help"]["panel"][k].as_str().unwrap();
+            assert!(
+                doc.contains(&format!("**{label}**")),
+                "{lang} quick guide lacks **{label}**"
             );
         }
     }
