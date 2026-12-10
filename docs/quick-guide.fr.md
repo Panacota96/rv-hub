@@ -66,8 +66,115 @@ d'audit de l'exécution de vérification elle-même à son démarrage.
 | **Annuler** | Arrête la vérification. | `ui_cancel_clicked` |
 | **Ouvrir le rapport**, **Ouvrir le dossier de l'exécution** | Ouvrent la page de statistiques ou `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
 | **✕** (à côté d'un avis) | Ferme l'avis. | Rien |
+| **Mode d'emploi** (barre du haut, à côté des onglets) | Ouvre l'aide de l'onglet courant : à quoi il sert, les étapes, chaque champ (obligatoire ou facultatif, valeur par défaut, quoi saisir, ce qui le rend invalide) et ce qu'il écrit. Passez à l'aide d'un autre onglet en haut du panneau ; **Fermer** ou Échap le ferme ; **Ouvrir le guide** ouvre cette page depuis le dossier d'installation. Les champs obligatoires sont marqués ` *` dans la fenêtre, et chaque champ affiche sa signification au survol. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 Le sélecteur **Langue de l'interface** (en haut à droite) est enregistré comme `ui_interface_language_changed`.
+
+## Aide intégrée : les champs de chaque onglet
+
+Le même texte que le panneau **Mode d'emploi**, généré depuis `i18n/fr.json` (section `help`) : un test échoue si les deux diffèrent.
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### Outils
+
+Liste les outils Rakvor installés sur ce PC, vérifie que chacun est signé par Rakvor et ouvre un outil sur le dossier ouvert. Il peut aussi installer ou mettre à jour un outil depuis sa version officielle.
+
+1. Lisez chaque carte : version, où il a été trouvé et le badge de signature (Signé Rakvor, Non signé, Signé par une autre racine, Signature invalide).
+2. Pour une copie portable (par exemple sur une clé USB), saisissez son dossier dans Ajouter un dossier portable et appuyez sur Ajouter.
+3. Ouvrez d'abord un dossier dans l'onglet Dossier si l'outil doit travailler dessus, puis appuyez sur Lancer sur la carte de l'outil.
+4. Confirmez dans la boîte de dialogue quand aucun dossier n'est ouvert ou que l'outil n'est pas signé par Rakvor (lisez d'abord le risque).
+5. Pour installer ou mettre à jour, laissez la recherche de versions active, appuyez sur Installer la dernière ou Mettre à jour vers &lt;version&gt;, lisez la boîte de dialogue et appuyez sur Installer.
+
+| Champ (tel qu'affiché) | Ce qu'il signifie | Obligatoire ? | Quoi saisir | Invalide si |
+| --- | --- | --- | --- | --- |
+| **Langue de l'interface** | Langue des libellés de la fenêtre et de cette aide. Elle ne change pas la langue des rapports. | Facultatif (par défaut : anglais, ou la dernière langue choisie) | Choisissez English, Español ou Français dans la liste (en haut à droite). | - |
+| **Rechercher les nouvelles versions (tous les outils Rakvor)** | Active ou désactive la recherche de versions de tous les outils Rakvor de ce PC : une requête par outil vers sa page publique de versions sur github.com. Désactivée, elle masque aussi les boutons d'installation et de mise à jour. | Facultatif (par défaut : cochée, sauf si RV_NO_UPDATE_CHECK=1 ou si elle a été désactivée avant) | Cochez ou décochez. | - |
+| **Actualiser** | Recherche à nouveau les outils installés (programmes installés, %LOCALAPPDATA%\Programs\Rakvor, le PATH et les dossiers ajoutés) et les versions publiées. | Bouton | Cliquez. | - |
+| **Lancer** | Ouvre l'application de bureau de l'outil sur le dossier ouvert (--case-dir), ou sans dossier s'il n'y en a pas ; RV Triage s'ouvre toujours sans dossier. L'exécutable est d'abord haché et sa signature vérifiée à nouveau. | Bouton | Cliquez (désactivé si l'outil n'est pas installé). | Refusé si l'exécutable a changé depuis qu'il a été listé. |
+| **Ouvrir** | La boîte de dialogue de lancement, pour un lancement sans dossier, un outil de collecte ou un outil non signé par Rakvor : Ouvrir (ou Je comprends le risque, ouvrir) démarre l'outil, Annuler ne démarre rien. Votre réponse est enregistrée. | Bouton | Lisez la boîte de dialogue, puis cliquez sur Ouvrir ou Annuler (Échap annule). | - |
+| **Installer la dernière** | Installer la dernière (outil non installé) ou Mettre à jour vers &lt;version&gt; (version plus récente trouvée) : télécharge depuis github.com l'installateur et SHA256SUMS de la version, vérifie le SHA-256 et la signature Rakvor, puis ouvre l'installateur normal. | Bouton | Cliquez, puis confirmez dans la boîte de dialogue d'installation. | Refusé si le SHA-256 ne correspond pas à SHA256SUMS ou si la signature ne remonte pas à la racine Rakvor. |
+| **Réessayer** | Relance la recherche de versions de tous les outils après un échec (par exemple sans réseau). | Bouton | Cliquez. | - |
+| **Installer** | La boîte de dialogue d'installation : l'outil, la version, la page de la version, les étapes et ce qu'une vérification réussie ne prouve pas. Installer lance le téléchargement ; Annuler ou Échap ne lance rien. Installer est enregistré avant tout téléchargement. | Bouton | Lisez la boîte de dialogue, puis cliquez sur Installer ou Annuler. | Installer est désactivé pendant une autre installation, si la recherche de versions est désactivée ou (RV Hub) pendant une vérification. |
+| **Mettre à jour RV Hub** | Affiché en haut quand une version plus récente de RV Hub existe : l'installe de la même façon, puis RV Hub se ferme pour que l'installateur le remplace. | Bouton | Cliquez, puis confirmez dans la boîte de dialogue d'installation. | Désactivé pendant une vérification. |
+| **Ajouter un dossier portable** | Un dossier contenant une copie portable d'un outil Rakvor (par exemple une version décompressée sur une clé USB). Il est mémorisé et parcouru à chaque actualisation. | Facultatif (par défaut : aucun dossier ajouté) | Un chemin de dossier, par exemple E:\rakvor-portable ; appuyez sur Ajouter ou Entrée, ou utilisez Parcourir... | Pas un dossier existant, ou déjà ajouté. |
+| **Retirer** | Retire un dossier ajouté de la liste ; le dossier lui-même n'est pas touché. | Bouton | Cliquez sur Retirer à côté du dossier. | - |
+
+Ce qu'il écrit et affiche:
+
+- Journal de session : %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl (chaque clic, lancement et étape d'installation avec son heure UTC), avec audit.log et environment.json dans le même dossier.
+- Réglages : %LOCALAPPDATA%\Rakvor\RV Hub\settings.json (dossiers ajoutés, dossiers récents, langue de l'interface).
+- À l'écran : une carte par outil avec sa version, sa source, son chemin, son badge de signature et sa ligne de version ; lancements et installations se terminent par un avis.
+- Rien n'est écrit dans un dossier d'affaire depuis cet écran ; une installation télécharge dans un dossier temporaire qu'une installation suivante supprime.
+
+### Dossier
+
+Affiche un résumé en lecture seule d'un dossier d'affaire : référence, fiche de possession, contrôle du journal de l'affaire, éléments de preuve enregistrés, chaque exécution d'outil avec ses constats et les prochaines étapes suggérées. Rien n'est modifié dans le dossier de l'affaire.
+
+1. Saisissez ou parcourez le dossier de l'affaire (celui qui contient case.json) et appuyez sur Ouvrir, choisissez un dossier dans Récents, ou déposez le dossier sur la fenêtre.
+2. Lisez l'en-tête (référence, fiche de possession, contrôle du journal), puis les tableaux Éléments de preuve et Exécutions.
+3. Si les éléments ont été déplacés, remplissez Copies des scellés dans avec le dossier où ils sont maintenant.
+4. Utilisez les boutons Ouvrir &lt;outil&gt; de Prochaines étapes suggérées pour ouvrir le bon outil sur le dossier.
+5. Pas encore de dossier : saisissez un dossier vide à côté de Créer un dossier et appuyez sur Créer un dossier ; RV HashInv s'ouvre pour le créer.
+
+| Champ (tel qu'affiché) | Ce qu'il signifie | Obligatoire ? | Quoi saisir | Invalide si |
+| --- | --- | --- | --- | --- |
+| **Dossier de l'affaire** | Le dossier d'affaire à afficher : celui qui contient case.json, créé par l'outil d'enregistrement (RV HashInv). | Obligatoire | Un chemin de dossier, par exemple E:\CASE-014 ; appuyez sur Ouvrir ou Entrée, utilisez Parcourir..., un dossier Récents, ou déposez le dossier sur la fenêtre. | Pas un dossier. Un dossier sans case.json s'ouvre avec l'avis qu'il n'est pas encore une affaire. |
+| **Récents** | Les dossiers d'affaire ouverts auparavant sur ce PC (gardés dans settings.json). | Facultatif (par défaut : aucun tant qu'aucun dossier n'a été ouvert) | Choisissez-en un dans la liste. | - |
+| **Actualiser** | Relit le dossier de l'affaire (fait aussi quand la fenêtre reprend le focus). | Bouton | Cliquez (affiché quand un dossier est ouvert). | - |
+| **Fermer** | Ferme la vue du dossier ; rien n'est écrit. | Bouton | Cliquez (affiché quand un dossier est ouvert). | - |
+| **Créer un dossier** | Un dossier vide ou nouveau pour une nouvelle affaire. RV Hub n'écrit jamais case.json : il ouvre RV HashInv (l'outil d'enregistrement), qui y crée l'affaire. | Facultatif (par défaut : vide (rien n'est créé)) | Un chemin de dossier, par exemple E:\CASE-015, puis appuyez sur Créer un dossier. | Vide, un fichier au lieu d'un dossier, un dossier qui est déjà une affaire ou n'est pas vide, ou RV HashInv non installé. |
+| **Copies des scellés dans** | Où sont maintenant les copies des éléments de preuve, quand elles ne sont plus à leur chemin enregistré : les suggestions et le nouveau hachage y lisent les fichiers. Partagé avec l'onglet Vérifier. | Facultatif (par défaut : vide (les chemins enregistrés)) | Un chemin de dossier, par exemple E:\copies, ou Parcourir... ; laissez vide si les éléments sont là où ils ont été enregistrés. | Un dossier qui n'existe pas est refusé et le champ réaffiche la valeur précédente. |
+| **Ouvrir &lt;tool&gt;** | Ouvre l'outil suggéré sur le dossier (un bouton par suggestion, par exemple Ouvrir RV Timeline). | Bouton | Cliquez. | - |
+
+Ce qu'il écrit et affiche:
+
+- Rien n'est écrit dans le dossier de l'affaire : la vue est en lecture seule.
+- Journal de session : %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl enregistre chaque dossier ouvert, actualisé ou fermé et chaque outil lancé.
+- À l'écran : l'en-tête, le tableau Éléments de preuve (ID, fichier, taille, examiné par), le tableau Exécutions (outil, ID d'exécution, heure, constats É/M/F/I, horodatage, statut), les constats par gravité, les problèmes de lecture et les suggestions.
+- Le dossier est relu quand la fenêtre reprend le focus (un outil a pu ajouter une exécution).
+
+### Vérifier
+
+Vérifie toute l'affaire : le journal de l'affaire, le journal d'audit et les sorties enregistrées de chaque exécution, les horodatages, éventuellement les éléments de preuve, et un contrôle croisé par l'outil de chaque exécution. Une affaire intacte montre que rien d'enregistré n'a changé, pas qu'un constat est vrai.
+
+1. Remplissez Dossier de l'affaire (il suit le dossier ouvert dans l'onglet Dossier).
+2. Choisissez les options : nouveau hachage des éléments, contrôle croisé, AC de l'horodatage, un ou deux algorithmes d'empreinte.
+3. Indiquez la langue des rapports, l'expert et (facultatif) la référence du dossier ; vérifiez la fiche de possession, l'horodatage et le certificat de signature facultatif.
+4. Appuyez sur Lancer la vérification et suivez la barre de progression ; Annuler l'arrête et écrit des rapports partiels.
+5. Lisez le résumé et le tableau Résultats, puis appuyez sur Ouvrir le rapport ou Ouvrir le dossier de l'exécution.
+
+| Champ (tel qu'affiché) | Ce qu'il signifie | Obligatoire ? | Quoi saisir | Invalide si |
+| --- | --- | --- | --- | --- |
+| **Dossier de l'affaire** | Le dossier d'affaire à vérifier (celui qui contient case.json). | Obligatoire | Un chemin de dossier, par exemple E:\CASE-014, ou Parcourir... ; rempli avec le dossier ouvert dans l'onglet Dossier. | Vide (Lancer la vérification reste désactivé), pas un dossier d'affaire, ou une référence d'une autre affaire. |
+| **Hacher aussi à nouveau les scellés enregistrés** | Relit chaque élément de preuve enregistré et compare ses empreintes avec le registre. | Facultatif (par défaut : décochée) | Cochez pour hacher à nouveau (plus lent sur de gros éléments). | - |
+| **Copies des scellés dans** | Où sont maintenant les copies des éléments, pour le nouveau hachage, quand elles ne sont pas à leur chemin enregistré. Partagé avec l'onglet Dossier. | Facultatif (par défaut : vide (les chemins enregistrés)) | Un chemin de dossier ou Parcourir... (actif quand le nouveau hachage est coché). | Un dossier qui n'existe pas est refusé. |
+| **Demander aussi à l'outil de chaque exécution de vérifier ses journaux (outils installés et signés par Rakvor)** | Demande à l'outil de chaque exécution (installé et signé par Rakvor) de vérifier aussi ses journaux, et signale un désaccord. | Facultatif (par défaut : cochée) | Cochez ou décochez. | - |
+| **AC de l'horodatage** | Certificats racine PEM ou DER pour vérifier la chaîne du certificat de l'autorité d'horodatage de chaque jeton (--tsa-ca). | Facultatif (par défaut : vide (chaîne non vérifiée)) | Un fichier .pem, .crt, .cer ou .der, ou Parcourir... ; laissez vide pour ne pas vérifier la chaîne. | Un fichier inexistant ou illisible : le lancement est refusé avec un message. |
+| **2. Algorithmes d'empreinte (1 ou 2)** | Les algorithmes d'empreinte du nouveau hachage et des fichiers de l'exécution. | Obligatoire | Cochez un ou deux parmi md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 au départ) ; avec deux cochés, les autres sont désactivés. | Aucun algorithme ou plus de deux (la dernière case ne peut pas être décochée). |
+| **Langue des rapports** | Langue des rapports : English, Español, Français ou les trois. | Facultatif (par défaut : anglais) | Choisissez dans la liste. | - |
+| **Dossier de sortie si le journal de l'affaire est rompu** | Où l'exécution est écrite seulement si le journal de l'affaire est rompu ; sinon elle va toujours dans le dossier de l'affaire. | Facultatif (par défaut : rakvor-out) | Un chemin de dossier, par exemple D:\rakvor-out. | - |
+| **Expert** | Votre nom tel qu'il figure dans le journal d'audit et les rapports. | Facultatif (par défaut : votre utilisateur Windows) | Texte libre, par exemple Expert 1. | - |
+| **Référence du dossier** | La référence du dossier, comparée à case.json. | Facultatif (par défaut : vide (la référence de case.json)) | Texte, par exemple CASE-2026-014 ; laissez vide pour utiliser la référence de l'affaire. | Une référence d'une autre affaire est refusée. |
+| **Fiche de possession** | La fiche de possession jointe aux rapports : Colombie (Fiscalía) ou France (scellé). | Facultatif (par défaut : Colombie) | Choisissez dans la liste. | - |
+| **Horodatage qualifié** | Ajoute un horodatage (RFC 3161) au journal d'audit de l'exécution, depuis l'adresse d'horodatage affichée. | Facultatif (par défaut : cochée, l'adresse d'horodatage de DigiCert) | Cochez, et gardez ou saisissez l'adresse de l'autorité d'horodatage (une URL http:// ou https://). | Autorité injoignable : l'exécution continue et un avertissement signale l'horodatage manquant (ajoutez-le plus tard avec rv-hub timestamp). |
+| **Certificat de signature (.p12/.pfx)** | Votre certificat PKCS#12 (.p12 ou .pfx) : chaque rapport PDF est signé avec. | Facultatif (par défaut : vide (PDF non signés)) | Un chemin de fichier ou Parcourir... ; laissez vide pour des PDF non signés. | Un fichier inexistant : le lancement est refusé avec un message. |
+| **Mot de passe du certificat** | Le mot de passe du certificat de signature. Gardé en mémoire seulement, jamais écrit dans un journal. | Facultatif (par défaut : vide) | Le mot de passe du certificat. | Un mot de passe erroné : le certificat ne peut pas être ouvert et une erreur s'affiche. |
+| **Lancer la vérification** | Lance la vérification avec les réglages affichés ; ils sont verrouillés pendant l'exécution. | Bouton | Cliquez (actif quand Dossier de l'affaire est rempli). | - |
+| **Annuler** | Arrête la vérification après l'élément en cours ; des rapports partiels sont écrits et l'annulation figure dans le journal d'audit. | Bouton | Cliquez (affiché pendant l'exécution). | - |
+| **Ouvrir le rapport** | Ouvre la page de statistiques (rapport HTML) de l'exécution. | Bouton | Cliquez après l'exécution. | - |
+| **Ouvrir le dossier de l'exécution** | Ouvre &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;. | Bouton | Cliquez après l'exécution. | - |
+
+Ce qu'il écrit et affiche:
+
+- L'exécution de vérification : &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) et &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\reports (statistics.json, .html et .pdf par langue, un dossier par élément).
+- case-log.jsonl du dossier de l'affaire reçoit run_started et run_finished pour cette exécution ; aucun élément de preuve ni rien d'autre de l'affaire n'est modifié.
+- Seulement si le journal de l'affaire est rompu, l'exécution est écrite dans Dossier de sortie si le journal de l'affaire est rompu.
+- À l'écran : progression, temps écoulé et restant, comptes par gravité, codes de constat, le tableau Résultats (élément, type, statut, constats) et les avertissements.
+- Journal de session : %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl enregistre les options et le lancement ; les options vont aussi dans le journal d'audit de l'exécution.
+
+Les éléments de preuve ne sont jamais modifiés : les outils Rakvor les lisent seulement. Chaque résultat est un signal, pas un verdict : il dit ce qui a été observé, pas ce que cela prouve.
+<!-- help:end -->
 
 ## Tâche 1 : Lister les outils installés
 

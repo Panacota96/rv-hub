@@ -22,6 +22,30 @@ flowchart LR
     K -->|Refresh, or window regains focus| C
 ```
 
+## Cómo usar (ayuda en la aplicación)
+
+Cada pestaña tiene un botón **Cómo usar** en la barra superior, junto a los botones de las pestañas. Abre un panel
+sobre la ventana con la ayuda de la pestaña actual: para qué sirve, los pasos en orden, una tabla de cada campo y
+botón (su etiqueta tal como se ve, qué significa, si es obligatorio y, si es opcional, su valor por defecto, qué
+escribir, qué lo hace no válido), qué escribe la pestaña y dónde, y la ruta de la guía completa en la carpeta de
+instalación (`docs\quick-guide.es.md`, en el idioma de la interfaz). La lista de pantallas arriba del panel cambia a la
+ayuda de otra pestaña. **Cerrar** o Escape lo cierra. En el propio formulario, los campos obligatorios terminan en
+` *`, y al pasar el ratón sobre un campo se ve el mismo significado. Abrir, cambiar y cerrar el panel queda en el
+registro de la sesión (`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). El
+mismo texto, generado desde los mismos datos, está en [quick-guide.es.md](quick-guide.es.md) ("Ayuda en la aplicación").
+
+```mermaid
+flowchart LR
+    B["Cómo usar<br/>(barra superior, cada pestaña)"] --> P["Panel de ayuda<br/>pestaña actual"]
+    P --> S["para qué sirve · pasos"]
+    P --> F["tabla de campos<br/>etiqueta · significado · obligatorio/defecto · qué escribir · no válido si"]
+    P --> O["salidas<br/>runs/rv-hub/RUN-ID · registro de la sesión"]
+    P --> G["docs\quick-guide*.md<br/>en la carpeta de instalación"]
+    D[("i18n/LANG.json<br/>sección help")] --> P
+    D --> Q["tablas de la guía rápida<br/>(generadas, probadas)"]
+    D --> T["texto al pasar el ratón y * en<br/>los campos obligatorios"]
+```
+
 ## Herramientas
 
 ![Pestaña Herramientas](images/hub-tools.png)
