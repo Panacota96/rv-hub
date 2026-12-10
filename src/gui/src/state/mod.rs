@@ -1451,7 +1451,7 @@ mod tests {
             }
             let c = s.launch_error_text("RV PDFAuth", &changed);
             assert!(
-                c.contains("aa") && c.contains("bb") && !c.contains('\u{2192}'),
+                c.contains("aa") && c.contains("bb") && c.chars().all(|x| x as u32 != 0x2192),
                 "{c}"
             );
             let root = s
@@ -2030,7 +2030,7 @@ mod tests {
         s.set_tab(Tab::Case);
         s.set_ui_lang("de");
         s.set_ui_lang("fr");
-        assert_eq!(s.tr("tab_case"), "Dossier");
+        assert_eq!(s.tr("tab_case"), "Affaire");
         assert_eq!(
             s.audited_actions(),
             ["ui_tab_selected", "ui_interface_language_changed"]

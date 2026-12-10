@@ -25,7 +25,9 @@ fn root() -> PathBuf {
 /// A context whose fonts are loaded (one empty frame), as the window's are.
 fn context() -> egui::Context {
     let ctx = egui::Context::default();
-    let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+    let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+    // No renderer here: the font atlas upload is dropped on purpose.
+    out.textures_delta.clear();
     ctx
 }
 
