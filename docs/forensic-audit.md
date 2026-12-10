@@ -52,7 +52,7 @@ outside the log:
 
 ### Recorded outputs: the files the log vouches for
 
-The chain proves that the *digests* recorded in a log are unchanged, not that the files they describe still have
+The chain detects an edited, deleted or reordered *digest* entry in a log; it does not show that the files the digests describe still have
 them. `rv-hub verify-log` (and `verify-case` and `rv-hub verify`, for every run of the case, whatever tool wrote
 it) therefore re-hashes every output file the log records and compares it with every digest recorded for it
 ([src/core/src/outputs.rs](../src/core/src/outputs.rs), byte-identical in every Rakvor tool; its module

@@ -140,7 +140,7 @@
     "summary_problem": "Cet élément ne passe pas la vérification : il a été altéré, il manque ou il n'a pas pu être vérifié.",
     "fingerprint": "Empreinte numérique",
     "fingerprint_text": "Cette empreinte identifie le contenu exact du fichier vérifié. Toute modification, même d'un seul caractère, produirait une valeur différente.",
-    "timestamp": "Horodatage qualifié (RFC 3161)",
+    "timestamp": "Horodatage de confiance (RFC 3161)",
     "timestamp_ok": "Obtenu",
     "timestamp_pending": "En attente — le service d'horodatage était injoignable ; ajoutez-le plus tard avec la commande timestamp",
     "timestamp_off": "Non demandé",
@@ -294,7 +294,7 @@
     "RUN_LOG_INTACT": {
       "title": "Journal de l'exécution intact",
       "shows": "Le journal d'audit de l'exécution %{run} (%{entries} entrées) est une chaîne sans rupture, reliée au journal de l'affaire comme enregistré.",
-      "does_not_prove": "Que les résultats de l'analyse soient exacts ni que le scellé soit authentique ; seulement que la trace de l'exécution n'a pas changé depuis son écriture."
+      "does_not_prove": "Que les résultats de l'analyse soient exacts ni que le scellé soit authentique ; seulement que la vérification n'a trouvé aucune entrée modifiée, supprimée ou déplacée dans la trace de l'exécution."
     },
     "TOOL_SIGNED_RAKVOR": {
       "title": "Signé par Rakvor",
@@ -318,10 +318,10 @@
     }
   },
   "limitations": {
-    "VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT": "La vérification montre que le journal de l'affaire, les journaux des exécutions et (avec --rehash) les fichiers des scellés n'ont pas changé depuis leur enregistrement ; elle ne montre pas que les constatations des outils sont exactes ni que les scellés sont authentiques.",
+    "VERIFICATION_PROVES_INTEGRITY_NOT_CONTENT": "La vérification contrôle si le journal de l'affaire, les journaux des exécutions et (avec --rehash) les fichiers des scellés ont changé depuis leur enregistrement (la troncature d'un journal ou sa réécriture complète ne se détecte qu'avec une ancre extérieure : le journal de l'affaire ou un horodatage) ; elle ne montre pas que les constatations des outils sont exactes ni que les scellés sont authentiques.",
     "SIGNATURE_CHECK_WINDOWS_ONLY": "Les signatures de code des outils ne sont vérifiées que sous Windows (Authenticode) ; ailleurs elles sont indiquées comme non vérifiées.",
     "CROSSCHECK_NEEDS_INSTALLED_TOOLS": "Les journaux d'une exécution ne sont aussi vérifiés par l'outil lui-même que s'il est installé sur ce poste et signé par Rakvor ; sinon seule la vérification de RV Hub s'applique.",
-    "TIMESTAMP_PROVES_EXISTENCE_ONLY": "Un horodatage qualifié prouve que le journal d'audit existait sous cette forme exacte à l'heure indiquée ; il ne prouve pas que la copie examinée correspond à la source d'origine."
+    "TIMESTAMP_PROVES_EXISTENCE_ONLY": "Un horodatage de confiance prouve que le journal d'audit existait sous cette forme exacte à l'heure indiquée ; il ne prouve pas que la copie examinée correspond à la source d'origine."
   },
   "brand": {
     "descriptor": "INVESTIGATION NUMÉRIQUE | RÉPONSE AUX INCIDENTS | SÉCURITÉ",
@@ -354,7 +354,7 @@
   },
   "ui": {
     "window_title": "RV Hub",
-    "audit_note": "Chaque action est inscrite dans un journal d'audit infalsifiable.",
+    "audit_note": "Chaque action est inscrite dans un journal d'audit chaîné : la vérification détecte une entrée modifiée, supprimée ou déplacée.",
     "evidence": "1. Dossier de l'affaire",
     "evidence_help": "Choisissez le dossier de l'affaire à vérifier (celui qui contient case.json). Vous pouvez aussi le glisser sur cette fenêtre. Rien n'y est modifié : RV Hub n'y ajoute que sa propre exécution.",
     "hashes": "2. Algorithmes d'empreinte (1 ou 2)",
@@ -372,7 +372,7 @@
     "jur_co": "Colombie (Fiscalía)",
     "jur_fr": "France (scellé)",
     "trust": "4. Confiance",
-    "tsa": "Horodatage qualifié",
+    "tsa": "Horodatage de confiance",
     "sign_cert": "Certificat de signature (.p12/.pfx)",
     "sign_pass": "Mot de passe du certificat",
     "start": "Lancer la vérification",

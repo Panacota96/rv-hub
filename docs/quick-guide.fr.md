@@ -8,8 +8,8 @@ signé par Rakvor, affiche un résumé en lecture seule d'un dossier d'affaire (
 le journal d'audit et les sorties enregistrées de chaque exécution, les horodatages, au besoin à nouveau les scellés,
 et un contrôle croisé qui demande à l'outil de chaque exécution de vérifier aussi ses journaux. Il n'ouvre ni ne
 modifie jamais les scellés, et la seule chose qu'il écrit dans une affaire est sa propre exécution de vérification.
-Comme chaque outil Rakvor, il rapporte des **signaux, pas des verdicts** : une affaire intacte montre que rien de ce
-qui a été enregistré n'a changé, pas que les scellés ou un constat sont vrais. Cette page couvre les six tâches
+Comme chaque outil Rakvor, il rapporte des **signaux, pas des verdicts** : une affaire intacte montre que la
+vérification n'a trouvé aucune entrée modifiée, supprimée ou déplacée ni aucune sortie modifiée, pas que les scellés ou un constat sont vrais. Cette page couvre les six tâches
 courantes. Le guide complet est [usage.fr.md](usage.fr.md), et chaque option est dans [usage-cli.md](usage-cli.md).
 
 ```mermaid
@@ -61,7 +61,7 @@ d'audit de l'exécution de vérification elle-même à son démarrage.
 | **Demander aussi à l'outil de chaque exécution de vérifier ses journaux (outils installés et signés par Rakvor)** | Le contrôle croisé (activé par défaut). | `ui_crosscheck_changed` |
 | **Parcourir…** à côté de **AC de l'horodatage** | Contrôle aussi la chaîne de certificats de la TSA de chaque jeton par rapport à ces racines. | `ui_tsa_ca_changed` |
 | Cases des algorithmes (*2. Algorithmes d'empreinte (1 ou 2)*), langue des rapports, expert, référence | Les réglages de l'exécution de vérification. | `ui_hash_selection_changed`, `ui_language_changed` |
-| **Horodatage qualifié** (case et adresse, *4. Confiance*) et **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Horodater le journal d'audit de l'exécution de vérification (malgré le libellé, qualifié eIDAS seulement avec un prestataire qualifié, voir la tâche 6) ; signer chaque PDF avec votre certificat (son **Mot de passe du certificat** reste en mémoire seulement, jamais journalisé). La fiche de possession se choisit dans la même section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
+| **Horodatage de confiance** (case et adresse, *4. Confiance*) et **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Horodater le journal d'audit de l'exécution de vérification (qualifié eIDAS seulement avec un prestataire qualifié, voir la tâche 6) ; signer chaque PDF avec votre certificat (son **Mot de passe du certificat** reste en mémoire seulement, jamais journalisé). La fiche de possession se choisit dans la même section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
 | **Lancer la vérification** | Lance la vérification avec les réglages affichés. | `ui_verify_started` (et `ui_start_clicked` dans l'exécution) |
 | **Annuler** | Arrête la vérification. | `ui_cancel_clicked` |
 | **Ouvrir le rapport**, **Ouvrir le dossier de l'exécution** | Ouvrent la page de statistiques ou `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
@@ -332,8 +332,10 @@ l'exécution dans `case-log.jsonl`. Rien d'autre ne change dans l'affaire. Quand
 horodatage et sortie enregistrée contrôlés sont intacts. `CROSSCHECK_UNAVAILABLE` (info) signifie que l'outil d'une
 exécution n'a pas pu être interrogé (pas installé ici) ; une réponse différente de cet outil est le constat haut
 `TOOL_VERIFY_DISAGREES`. Le code de sortie 3 signifie au moins un constat haut (une exécution cassée, une sortie
-modifiée, un scellé qui diffère du registre). Une affaire intacte montre que rien de ce qui a été enregistré n'a changé
-ensuite ; elle ne prouve pas qu'un constat est juste.
+modifiée, un scellé qui diffère du registre). Une affaire intacte montre que la vérification n'a trouvé
+aucune entrée modifiée, supprimée ou déplacée ni aucune sortie modifiée (la troncature d'un journal ou sa réécriture
+complète ne se détecte qu'avec une ancre extérieure : le journal de l'affaire ou un horodatage) ; elle ne prouve pas
+qu'un constat est juste.
 
 Options de verify :
 

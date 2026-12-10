@@ -9,7 +9,8 @@ completo: el registro del caso, el log de auditoría y las salidas registradas d
 opcionalmente de nuevo la evidencia, y una verificación cruzada que pide a la herramienta de cada ejecución que
 verifique también sus logs. Nunca abre ni cambia la evidencia, y lo único que escribe en un caso es su propia
 ejecución de verificación. Como todas las herramientas Rakvor, reporta **señales, no veredictos**: un caso íntegro
-muestra que nada de lo registrado cambió, no que la evidencia o un hallazgo sean ciertos. Esta página cubre las seis
+muestra que la verificación no encontró ninguna entrada editada, borrada o reordenada ni
+ninguna salida cambiada, no que la evidencia o un hallazgo sean ciertos. Esta página cubre las seis
 tareas habituales. La guía completa es [usage.es.md](usage.es.md), y cada opción está en [usage-cli.md](usage-cli.md).
 
 ```mermaid
@@ -332,8 +333,9 @@ extiende: la ejecución va a `--out`.
 sello de tiempo y salida registrada comprobados están íntegros. `CROSSCHECK_UNAVAILABLE` (info) significa que no se pudo
 preguntar a la herramienta de una ejecución (no instalada aquí); una respuesta distinta de esa herramienta es el
 hallazgo alto `TOOL_VERIFY_DISAGREES`. El código de salida 3 significa al menos un hallazgo alto (una ejecución rota,
-una salida cambiada, evidencia que difiere del registro). Un caso íntegro muestra que nada de lo registrado cambió
-después de registrarse; no prueba que un hallazgo sea correcto.
+una salida cambiada, evidencia que difiere del registro). Un caso íntegro muestra que la verificación no encontró
+ninguna entrada editada, borrada o reordenada ni ninguna salida cambiada (truncar un log o reescribirlo entero solo se
+detecta con un ancla externa: el registro del caso o un sello de tiempo); no prueba que un hallazgo sea correcto.
 
 Opciones de verify:
 
