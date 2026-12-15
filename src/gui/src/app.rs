@@ -217,10 +217,7 @@ impl HubApp {
             self.case_entry = c.view.dir.display().to_string();
         }
         self.verify_case_entry = self.state.verify.case_dir.clone();
-        self.case_evidence_entry = self.state.verify.evidence_dir.clone();
-        self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
-        self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
-        self.sign_cert_entry = self.state.verify.sign_cert.clone();
+        self.sync_option_entries();
     }
 
     /// Applies (and so audits) text still being edited in the option fields. Called before the tab changes and
@@ -241,19 +238,16 @@ impl HubApp {
         if tsa != self.state.verify.tsa_ca {
             self.state.verify.set_tsa_ca(&tsa);
         }
-        if norm(&self.sign_cert_entry) != self.state.verify.sign_cert {
-            let cert = self.sign_cert_entry.clone();
-            self.state.verify.set_sign_cert(&cert);
-        }
+        self.state.verify.set_sign_cert(&self.sign_cert_entry);
+        self.sign_cert_entry = self.state.verify.sign_cert.clone();
         self.sync_option_entries();
     }
 
-    /// The option fields show the state again (after a commit, or a refused value).
+    /// Refreshes evidence and TSA CA fields while preserving any pending signing certificate edit.
     fn sync_option_entries(&mut self) {
         self.case_evidence_entry = self.state.verify.evidence_dir.clone();
         self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
         self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
-        self.sign_cert_entry = self.state.verify.sign_cert.clone();
     }
 
     // ---- workers ------------------------------------------------------------------------------------------
@@ -2330,6 +2324,34 @@ mod tests {
         a.commit_entries();
         assert_eq!(a.state.verify.sign_cert, r"C:\My Certs\a.p12");
         assert_eq!(a.sign_cert_entry, r"C:\My Certs\a.p12");
+        a.commit_entries();
+        assert_eq!(
+            verify_actions(&a)
+                .iter()
+                .filter(|x| *x == "ui_signing_certificate_changed")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn tsa_ca_browse_preserves_the_pending_signing_certificate_and_audits_it_once() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        let cert = r"C:\My Certs\signing.p12";
+        a.sign_cert_entry = format!("{cert} ");
+
+        // Apply the picked TSA CA file before the certificate field handles focus loss.
+        let tsa_ca = r"C:\Certs\tsa-roots.pem";
+        a.state.verify.set_tsa_ca(tsa_ca);
+        a.sync_option_entries();
+        assert_eq!(a.tsa_ca_entry, tsa_ca);
+        assert_eq!(a.sign_cert_entry, format!("{cert} "));
+        assert!(a.state.verify.sign_cert.is_empty());
+
+        a.commit_entries();
+        assert_eq!(a.state.verify.sign_cert, cert);
+        assert_eq!(a.sign_cert_entry, cert);
         a.commit_entries();
         assert_eq!(
             verify_actions(&a)
