@@ -65,6 +65,17 @@ pub fn catalog(lang: &str) -> &'static Catalog {
         .unwrap_or(&catalogs()[0])
 }
 
+/// What separates a label from its value: `": "`, and in French `" : "` (a space before the colon, French
+/// typography; a plain space, since every i18n text uses one).
+pub fn colon(lang: &str) -> &'static str {
+    if lang == "fr" { " : " } else { ": " }
+}
+
+/// `label` and `value` joined by [`colon`].
+pub fn label_value(lang: &str, label: &str, value: &str) -> String {
+    format!("{label}{}{value}", colon(lang))
+}
+
 /// Replaces `%{name}` placeholders.
 pub fn fill(template: &str, params: &BTreeMap<String, String>) -> String {
     let mut s = template.to_string();
@@ -157,6 +168,13 @@ mod tests {
             keys(&catalog(l).data, "", &mut k);
             assert_eq!(reference, k, "{} differs from en", l);
         }
+    }
+
+    #[test]
+    fn french_puts_a_space_before_the_colon() {
+        assert_eq!(label_value("fr", "Créé", "2026"), "Créé : 2026");
+        assert_eq!(label_value("en", "Created", "2026"), "Created: 2026");
+        assert_eq!(label_value("es", "Creado", "2026"), "Creado: 2026");
     }
 
     #[test]

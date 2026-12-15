@@ -13,9 +13,10 @@ pub mod verify;
 
 pub use case::{CaseModel, EvidenceLine, RunLine, SuggestionLine};
 pub use settings::Settings;
-pub use tools::{Badge, InstallButton, ReleaseCheck, Tone, ToolCard, install_control};
+pub use tools::{Badge, InstallButton, ReleaseCheck, Tone, ToolCard, install_control, status_key};
 pub use verify::{GuiState, ItemLine, LANG_CHOICES, Outcome, Phase, Progress};
 
+use rv_hub_core::install::InstallError;
 use rv_hub_core::launch::{self, LaunchError, Launched, Spawner};
 use rv_hub_core::session::Session;
 use rv_hub_core::signature::{SignatureStatus, SignatureVerifier};
@@ -574,14 +575,132 @@ impl HubState {
             return None;
         }
         if let Err(e) = self.record_step("ui_install_confirmed", p.details()) {
+            let reason = self.install_error_text(&InstallError::Audit(e));
             let text = self.trf(
                 "install_stopped",
-                &[("tool", &p.title), ("version", &p.version), ("reason", &e)],
+                &[
+                    ("tool", &p.title),
+                    ("version", &p.version),
+                    ("reason", &reason),
+                ],
             );
             self.say(Tone::Red, text);
             return None;
         }
         Some((p.tool, p.version))
+    }
+
+    /// The installed version of `tool` when it is already `version` or newer (nothing to install), else None.
+    /// RV Hub's own version is the running one; any other tool's comes from the last tool list (a tool that is
+    /// not in it, or whose version cannot be read, is installed). The GUI's counterpart of `rv-hub install`'s
+    /// check (HUB-QA-04).
+    pub fn install_not_needed(&self, tool: &str, version: &str) -> Option<String> {
+        let installed = if tool == rv_hub_core::TOOL_NAME {
+            Some(rv_hub_core::TOOL_VERSION.to_string())
+        } else {
+            self.tools
+                .iter()
+                .find(|t| t.tool == tool)
+                .and_then(|t| t.version.clone())
+        };
+        installed.filter(|i| !rv_hub_core::install::needed(Some(i), version))
+    }
+
+    /// Called just before an install starts: when the installed version is already `version` or newer, the
+    /// install is refused, `install_not_needed` is recorded (as `rv-hub install` does) and the notice says why.
+    /// True when the install may go on.
+    pub fn check_install_needed(&mut self, tool: &str, title: &str, version: &str) -> bool {
+        let Some(installed) = self.install_not_needed(tool, version) else {
+            return true;
+        };
+        let _ = self.record_step(
+            "install_not_needed",
+            json!({"tool": tool, "installed": installed, "latest": version}),
+        );
+        let text = self.trf(
+            "install_not_needed",
+            &[
+                ("tool", title),
+                ("installed", &installed),
+                ("version", version),
+            ],
+        );
+        self.say(Tone::Green, text);
+        false
+    }
+
+    /// Why an install stopped, in the interface language (the technical detail, a path or an OS error, stays as
+    /// the system wrote it).
+    pub fn install_error_text(&self, e: &InstallError) -> String {
+        match e {
+            InstallError::Disabled => self.tr("install_err_disabled"),
+            InstallError::UnknownTool(t) => self.trf("install_err_unknown_tool", &[("tool", t)]),
+            InstallError::BadVersion(v) => self.trf("install_err_bad_version", &[("version", v)]),
+            InstallError::Network(x) => self.trf("install_err_network", &[("error", x)]),
+            InstallError::NotPublished { file } => {
+                self.trf("install_err_not_published", &[("file", file)])
+            }
+            InstallError::Io(x) => self.trf("install_err_io", &[("error", x)]),
+            InstallError::NoChecksum { file } => {
+                self.trf("install_err_no_checksum", &[("file", file)])
+            }
+            InstallError::ChecksumMismatch {
+                file,
+                expected,
+                actual,
+            } => self.trf(
+                "install_err_checksum",
+                &[("file", file), ("expected", expected), ("actual", actual)],
+            ),
+            InstallError::NotRakvorSigned { status } => {
+                let status = self.signature_text(status);
+                self.trf("install_err_not_signed", &[("status", &status)])
+            }
+            InstallError::Launch(x) => self.trf("install_err_launch", &[("error", x)]),
+            InstallError::Audit(x) => self.trf("install_err_audit", &[("error", x)]),
+        }
+    }
+
+    /// A signature status in the interface language: the badge label, and the other root's SHA-256 or the
+    /// reason when there is one.
+    pub fn signature_text(&self, s: &SignatureStatus) -> String {
+        let label = self.tr(Badge::of(s).label_key());
+        match self.signature_detail(s) {
+            Some(d) => format!("{label}, {d}"),
+            None => label,
+        }
+    }
+
+    /// The detail of a signature status (the hover text of a card's badge): the other root's SHA-256, or the
+    /// reason of an invalid or unchecked signature.
+    pub fn signature_detail(&self, s: &SignatureStatus) -> Option<String> {
+        match s {
+            SignatureStatus::SignedOtherRoot { root_sha256 } => {
+                Some(self.trf("root_sha256", &[("sha256", root_sha256)]))
+            }
+            SignatureStatus::Invalid { reason } | SignatureStatus::NotChecked { reason } => {
+                Some(reason.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Why a launch failed, in the interface language (the technical detail stays as the system wrote it).
+    pub fn launch_error_text(&self, tool: &str, e: &LaunchError) -> String {
+        match e {
+            LaunchError::MissingExe(d) => self.trf("launch_err_missing_exe", &[("detail", d)]),
+            LaunchError::NeedsConfirmation(s) => {
+                let status = self.tr(Badge::of(s).label_key());
+                self.trf("confirm_untrusted", &[("tool", tool), ("status", &status)])
+            }
+            LaunchError::Changed { expected, actual } => self.trf(
+                "launch_err_changed",
+                &[("expected", expected), ("actual", actual)],
+            ),
+            LaunchError::NotACase(d) => self.trf("launch_err_not_a_case", &[("detail", d)]),
+            LaunchError::Spawn(d) => self.trf("launch_err_spawn", &[("detail", d)]),
+            LaunchError::Audit(d) => self.trf("launch_err_audit", &[("detail", d)]),
+        }
     }
 
     /// **Cancel** (or Escape) in the dialog: audited; nothing is downloaded or started.
@@ -638,7 +757,8 @@ impl HubState {
             Err(e) => {
                 let err = e.to_string();
                 self.audit("ui_launch_failed", json!({"tool": tool.tool, "error": err}));
-                let msg = self.trf("launch_failed", &[("tool", &tool.title), ("error", &err)]);
+                let shown = self.launch_error_text(&tool.title, &e);
+                let msg = self.trf("launch_failed", &[("tool", &tool.title), ("error", &shown)]);
                 self.say(Tone::Red, msg.clone());
                 LaunchStep::Refused(msg)
             }
@@ -896,6 +1016,29 @@ pub const UI_KEYS: &[&str] = &[
     "install_confirm_recorded",
     "install_confirm_go",
     "installing_other",
+    "install_not_needed",
+    "install_wait_discovery",
+    "install_window_closed",
+    "install_err_disabled",
+    "install_err_unknown_tool",
+    "install_err_bad_version",
+    "install_err_network",
+    "install_err_not_published",
+    "install_err_io",
+    "install_err_no_checksum",
+    "install_err_checksum",
+    "install_err_not_signed",
+    "install_err_launch",
+    "install_err_audit",
+    "launch_err_missing_exe",
+    "launch_err_changed",
+    "launch_err_not_a_case",
+    "launch_err_spawn",
+    "launch_err_audit",
+    "root_sha256",
+    "timestamp_warning",
+    "dismiss",
+    "discovering_installed",
     "builtin_describe",
     "folders_title",
     "add_folder",
@@ -1222,6 +1365,113 @@ mod tests {
                 .any(|a| a.starts_with("install_")),
             "the dialog itself never downloads"
         );
+    }
+
+    /// HUB-QA-04: the GUI does not reinstall what is already installed at the latest release (or newer), as
+    /// `rv-hub install` does not: refused, recorded as `install_not_needed`, and said in the notice.
+    #[test]
+    fn an_install_of_the_installed_version_is_refused_and_recorded() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = hub(d.path());
+        let mut t = testing::fake_tool(d.path(), "rv-imgauth", SignatureStatus::SignedRakvor);
+        t.version = Some("0.4.2".into());
+        s.apply_discovery(vec![t]);
+        assert_eq!(
+            s.install_not_needed("rv-imgauth", "0.4.2"),
+            Some("0.4.2".into())
+        );
+        assert_eq!(
+            s.install_not_needed("rv-imgauth", "0.4.1"),
+            Some("0.4.2".into()),
+            "no downgrade"
+        );
+        assert_eq!(s.install_not_needed("rv-imgauth", "0.4.3"), None);
+        assert_eq!(s.install_not_needed("rv-timeline", "0.3.0"), None);
+        assert_eq!(
+            s.install_not_needed(rv_hub_core::TOOL_NAME, rv_hub_core::TOOL_VERSION),
+            Some(rv_hub_core::TOOL_VERSION.to_string())
+        );
+        assert!(!s.check_install_needed("rv-imgauth", "RV ImgAuth", "0.4.2"));
+        assert_eq!(
+            session_actions(&s).last().map(String::as_str),
+            Some("install_not_needed")
+        );
+        let n = s.notice.clone().unwrap();
+        assert!(
+            n.text.contains("0.4.2") && n.text.contains("RV ImgAuth"),
+            "{}",
+            n.text
+        );
+        assert!(s.check_install_needed("rv-imgauth", "RV ImgAuth", "0.4.3"));
+        assert!(s.check_install_needed("rv-timeline", "RV Timeline", "0.3.0"));
+    }
+
+    /// HUB-QA-09: launch and install errors, and the other root's SHA-256, are worded in the interface
+    /// language; only the technical detail (hashes, paths, OS errors) is kept as written.
+    #[test]
+    fn launch_and_install_errors_are_localized() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = hub(d.path());
+        let changed = LaunchError::Changed {
+            expected: "aa".into(),
+            actual: "bb".into(),
+        };
+        let errors = [
+            InstallError::Disabled,
+            InstallError::UnknownTool("rv-x".into()),
+            InstallError::BadVersion("1".into()),
+            InstallError::Network("timeout".into()),
+            InstallError::NotPublished {
+                file: "SHA256SUMS".into(),
+            },
+            InstallError::Io("disk".into()),
+            InstallError::NoChecksum { file: "f".into() },
+            InstallError::ChecksumMismatch {
+                file: "f".into(),
+                expected: "aa".into(),
+                actual: "bb".into(),
+            },
+            InstallError::NotRakvorSigned {
+                status: SignatureStatus::SignedOtherRoot {
+                    root_sha256: "cd".into(),
+                },
+            },
+            InstallError::Launch("x".into()),
+            InstallError::Audit("x".into()),
+        ];
+        let mut en = vec![];
+        for l in ["en", "es", "fr"] {
+            s.set_ui_lang(l);
+            let texts: Vec<String> = errors.iter().map(|e| s.install_error_text(e)).collect();
+            for (e, t) in errors.iter().zip(&texts) {
+                assert!(!t.contains("%{"), "{l} {e:?}: {t}");
+                if l != "en" {
+                    assert_ne!(t, &e.to_string(), "{l}: {e:?} is shown in English");
+                }
+            }
+            let c = s.launch_error_text("RV PDFAuth", &changed);
+            assert!(
+                c.contains("aa") && c.contains("bb") && c.chars().all(|x| x as u32 != 0x2192),
+                "{c}"
+            );
+            let root = s
+                .signature_detail(&SignatureStatus::SignedOtherRoot {
+                    root_sha256: "cd".into(),
+                })
+                .unwrap();
+            assert!(root.contains("cd"));
+            if l == "en" {
+                en = texts.clone();
+                assert!(texts[4].contains("not published yet"), "{}", texts[4]);
+                assert!(root.starts_with("root SHA-256"));
+            } else {
+                assert!(!root.starts_with("root SHA-256"), "{l}: {root}");
+                assert!(!c.contains("since it was inventoried"), "{l}: {c}");
+                for (a, b) in en.iter().zip(&texts) {
+                    assert_ne!(a, b, "{l} same as en");
+                }
+            }
+        }
     }
 
     #[test]
@@ -1780,7 +2030,7 @@ mod tests {
         s.set_tab(Tab::Case);
         s.set_ui_lang("de");
         s.set_ui_lang("fr");
-        assert_eq!(s.tr("tab_case"), "Dossier");
+        assert_eq!(s.tr("tab_case"), "Affaire");
         assert_eq!(
             s.audited_actions(),
             ["ui_tab_selected", "ui_interface_language_changed"]

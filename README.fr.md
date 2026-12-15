@@ -78,7 +78,7 @@ flowchart LR
 | Contrôler la signature Authenticode de chaque exécutable et épingler sa chaîne à la racine Rakvor intégrée (Windows) | Contrôler les signatures sous Linux ou macOS : là l'état est *non vérifiée*, ce qui n'est pas une signature valide |
 | Ne jamais lancer `describe` sur un exécutable signé sous une autre racine, non signé ou à la signature cassée ; ne lancer un tel outil qu'après votre confirmation, enregistrée d'abord | Rendre fiable une version non fiable : un lancement confirmé est enregistré comme non fiable |
 | Ouvrir l'application de bureau d'un outil sur un dossier d'affaire | Analyser lui-même les scellés : l'analyse est le travail des outils |
-| Montrer l'affaire en lecture seule, et suggérer les étapes suivantes avec leur raison | Créer une affaire : **seul l'outil d'enregistrement (rv-hashinv) écrit `case.json`** ; le bouton *Créer un dossier* du hub lance rv-hashinv |
+| Montrer l'affaire en lecture seule, et suggérer les étapes suivantes avec leur raison | Créer une affaire : **seul l'outil d'enregistrement (rv-hashinv) écrit `case.json`** ; le bouton *Créer une affaire* du hub lance rv-hashinv |
 | Vérifier le journal de l'affaire, chaque journal d'exécution, journal de revue, jeton d'horodatage et lien, et (avec `--rehash`) chaque fichier de scellé enregistré | **Modifier, déplacer ou supprimer les fichiers d'un autre outil** : une exécution cassée reste telle quelle, pour que l'expert l'explique |
 | Demander à l'outil propre de chaque exécution son résultat de `verify-log` et signaler toute divergence (gravité haute) | Prouver que les constats d'un outil sont justes, ou que les scellés sont authentiques : la vérification montre l'intégrité, pas le contenu |
 | Écrire sa vérification comme une exécution propre (`runs/rv-hub/<RUN-ID>/`), liée dans le journal de l'affaire | Écrire quoi que ce soit d'autre dans l'affaire : deux entrées du journal de l'affaire (`run_started`, `run_finished`) sont sa seule modification hors de son propre dossier d'exécution |
@@ -151,7 +151,7 @@ Rakvor), et attendez-vous à un avertissement SmartScreen pour la version signé
 1. Lancez **RV Hub** depuis le menu Démarrer (*Rakvor → RV Hub*), ou `rv-hub-gui.exe`.
 2. Onglet **Outils** : vérifiez que chaque outil dont vous avez besoin a un badge vert *Signé Rakvor*. Ajoutez un
    dossier portable si un outil est sur une clé USB.
-3. Onglet **Dossier** : *Ouvrir* un dossier d'affaire (le dossier avec `case.json`), ou *Créer un dossier*, qui lance
+3. Onglet **Affaire** : *Ouvrir* un dossier d'affaire (le dossier avec `case.json`), ou *Créer une affaire*, qui lance
    rv-hashinv sur un dossier vide. Lisez le tableau des scellés, les exécutions et les *Étapes suivantes suggérées* ;
    un clic ouvre l'outil suggéré sur l'affaire.
 4. Onglet **Vérifier** : cochez *recalculer l'empreinte des scellés enregistrés* si vous voulez relire les scellés,

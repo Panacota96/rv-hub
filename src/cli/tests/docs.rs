@@ -548,7 +548,7 @@ fn quick_guide_describes_every_gui_button_and_tick_box() {
             && controls.contains(&Label::Key("crosscheck".into()))
             && controls.contains(&Label::Key("tab_case".into()))
             && controls.contains(&Label::Key("launch_suggested".into()))
-            && controls.contains(&Label::Literal("\u{2715}".into())),
+            && controls.contains(&Label::Key("dismiss".into())),
         "{:?}",
         controls
     );

@@ -240,7 +240,14 @@ En una tarjeta no instalada el control de instalación se muestra siempre a plen
 esté atenuada: **Instalar la última** cuando la comprobación de versiones tiene la última versión; el mismo botón
 desactivado con *Comprobando la última versión…* mientras la comprobación sigue; el motivo y **Reintentar** (que
 vuelve a lanzar la comprobación) si falló; y una nota de que la instalación desde el hub está desactivada, con
-cómo volver a activarla, cuando la comprobación de versiones está desactivada.
+cómo volver a activarla, cuando la comprobación de versiones está desactivada. Mientras se hace la lista de
+herramientas (al arrancar) o se actualiza (tras una instalación), ninguna tarjeta ofrece instalar ni actualizar
+(una tarjeta aún desconocida dice *Buscando herramientas instaladas…*): hasta conocer la lista, una tarjeta podría
+ofrecer instalar una herramienta ya instalada, o actualizar a la versión recién instalada. La versión ya instalada
+(o una anterior) nunca se vuelve a instalar desde la aplicación de escritorio: se rechaza y se registra
+(`install_not_needed`), como hace `rv-hub install` sin `--reinstall`. Una versión que aparece antes de que se suban
+sus archivos responde HTTP 404: la instalación se detiene con `install_failed`, código `not_published`, y el
+mensaje dice que vuelva a intentarlo en unos minutos.
 
 ```mermaid
 flowchart TD

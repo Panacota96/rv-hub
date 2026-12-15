@@ -3,6 +3,11 @@
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- docs/images/hub-tools.png tools [en|es|fr]
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- docs/images/hub-case.png case [en|es|fr]
 //!
+//! Two optional arguments check the layout: `notice` shows a long launch-error notice in the header (it must wrap,
+//! with its Close button visible), and `WxH` sets the window size (default 1280x900; the minimum is 760x560):
+//!
+//!     cargo run -p rv-hub-gui --example hub_screenshot -- notice.png tools fr notice 760x560
+//!
 //! The discovery is faked: the six Rakvor tools at their released versions (rv-hashinv 0.4.2, rv-pdfauth 0.4.2,
 //! rv-rsmf 0.3.2, rv-imgauth 0.3.2, rv-certcheck 0.2.3, rv-mailauth 0.2.1), all Rakvor-signed except one unsigned portable copy of
 //! rv-imgauth, to show the amber badge. rv-timeline and rv-triage have no release yet: they are not faked, so the
@@ -103,6 +108,7 @@ fn released_tools() -> Vec<ToolInfo> {
     v
 }
 
+/// The default picture size (the window's default size).
 const W: usize = 1280;
 const H: usize = 900;
 
@@ -139,8 +145,9 @@ fn rasterise(
     prims: &[ClippedPrimitive],
     textures: &HashMap<TextureId, Tex>,
     ppp: f32,
+    (w, h): (usize, usize),
 ) -> Vec<[f32; 4]> {
-    let mut canvas = vec![[0.0f32, 0.0, 0.0, 1.0]; W * H];
+    let mut canvas = vec![[0.0f32, 0.0, 0.0, 1.0]; w * h];
     for p in prims {
         let Primitive::Mesh(mesh) = &p.primitive else {
             continue;
@@ -150,8 +157,8 @@ fn rasterise(
         };
         let cx0 = (p.clip_rect.min.x * ppp).max(0.0).floor() as i64;
         let cy0 = (p.clip_rect.min.y * ppp).max(0.0).floor() as i64;
-        let cx1 = ((p.clip_rect.max.x * ppp).ceil() as i64).min(W as i64);
-        let cy1 = ((p.clip_rect.max.y * ppp).ceil() as i64).min(H as i64);
+        let cx1 = ((p.clip_rect.max.x * ppp).ceil() as i64).min(w as i64);
+        let cy1 = ((p.clip_rect.max.y * ppp).ceil() as i64).min(h as i64);
         for t in mesh.indices.chunks_exact(3) {
             let v = [
                 &mesh.vertices[t[0] as usize],
@@ -188,7 +195,7 @@ fn rasterise(
                         w0 * c(v[0]) + w1 * c(v[1]) + w2 * c(v[2])
                     };
                     let src = [s[0] * col(0), s[1] * col(1), s[2] * col(2), s[3] * col(3)];
-                    let d = &mut canvas[y as usize * W + x as usize];
+                    let d = &mut canvas[y as usize * w + x as usize];
                     for i in 0..4 {
                         d[i] = src[i] + d[i] * (1.0 - src[3]);
                     }
@@ -204,6 +211,14 @@ fn main() {
     let target = std::path::PathBuf::from(args.next().unwrap_or_else(|| "hub.png".into()));
     let tab = args.next().unwrap_or_else(|| "tools".into());
     let ui_lang = args.next().unwrap_or_else(|| "en".into());
+    let notice = args.next().is_some_and(|a| a == "notice");
+    let (w, h) = args
+        .next()
+        .and_then(|s| {
+            let (a, b) = s.split_once('x')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        })
+        .unwrap_or((W, H));
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tmp = std::env::temp_dir().join(format!("rv-hub-screenshot-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -219,6 +234,21 @@ fn main() {
     }
     s.set_ui_lang(&ui_lang);
     s.notice = None;
+    if notice {
+        // The longest notice text the hub shows: a launch refused because the executable changed.
+        let e = rv_hub_core::launch::LaunchError::Changed {
+            expected: "3f".repeat(32),
+            actual: "a9".repeat(32),
+        };
+        let error = s.launch_error_text("RV PDFAuth", &e);
+        s.notice = Some(rv_hub_gui::state::Notice {
+            tone: rv_hub_gui::state::Tone::Red,
+            text: s.trf(
+                "launch_failed",
+                &[("tool", "RV PDFAuth"), ("error", &error)],
+            ),
+        });
+    }
     let verifier = StaticVerifier::always(SignatureStatus::SignedRakvor);
     let mut app = HubApp::from_parts(s, Box::new(verifier), Box::new(NoSpawn));
 
@@ -229,7 +259,7 @@ fn main() {
         let raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(W as f32, H as f32),
+                egui::vec2(w as f32, h as f32),
             )),
             time: Some(frame as f64 * 0.1),
             focused: true,
@@ -268,7 +298,7 @@ fn main() {
     let output = last.expect("frames ran");
     let ppp = output.pixels_per_point;
     let prims = ctx.tessellate(output.shapes, ppp);
-    let canvas = rasterise(&prims, &textures, ppp);
+    let canvas = rasterise(&prims, &textures, ppp, (w, h));
     let rgba: Vec<u8> = canvas
         .iter()
         .flat_map(|p| {
@@ -280,7 +310,7 @@ fn main() {
         std::fs::create_dir_all(dir).expect("output folder");
     }
     let file = std::fs::File::create(&target).expect("create png");
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), W as u32, H as u32);
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header()
@@ -288,7 +318,7 @@ fn main() {
         .write_image_data(&rgba)
         .expect("png data");
     println!(
-        "wrote {} ({W}x{H}, {} meshes, {} audited ui actions)",
+        "wrote {} ({w}x{h}, {} meshes, {} audited ui actions)",
         target.display(),
         prims.len(),
         app.state().audit_trail.len()
