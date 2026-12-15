@@ -228,7 +228,13 @@ On a card that is not installed the install control is always shown at full stre
 is dimmed: **Install latest** once the release check has the latest release; the same button disabled with
 *Checking the latest release…* while the check runs; the reason and **Retry** (which runs the release check
 again) when it failed; and a note that installing from the hub is off, with how to turn it back on, when the
-release check is turned off.
+release check is turned off. While the tool list is being made (start-up) or refreshed (after an install), no card
+offers an install or an update (a card not yet known says *Looking for installed tools…*): until the list is
+known, a card could offer to install a tool that is installed, or to update to the version just installed. The
+version already installed (or an older one) is never installed again from the desktop app: it is refused and
+recorded (`install_not_needed`), as `rv-hub install` does without `--reinstall`. A release listed before its
+files are uploaded answers HTTP 404: the install stops with `install_failed`, code `not_published`, and the
+message says to try again in a few minutes.
 
 ```mermaid
 flowchart TD
@@ -302,7 +308,7 @@ that it unpacks itself.
 | `TIMESTAMP_PENDING` | low | Run `<tool> timestamp <run>/logs` (or `rv-hub timestamp` for a hub run) when online. |
 | `CROSSCHECK_UNAVAILABLE` | info | Install the tool (signed) on the verifying workstation, or accept that only the hub's check applies; state it. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | The tool's executable changed (or lost its Rakvor signature) after it was discovered, so it was not run. Refresh the Tools tab (or re-run the CLI, which discovers anew), check the new executable, and verify again. |
-| `RUN_LOG_INTACT` | info | The run's record is unchanged. Read the other codes of the same run too. |
+| `RUN_LOG_INTACT` | info | Verification found no edited, deleted or reordered entry and no changed recorded output. Read the other codes of the same run too. |
 
 The cross-check reason "same verdict at chain level; this tool's verify-log does not check truncation against the
 case log" is not a problem: it is the known difference between tools (rv-hub#21), given only for rv-pdfauth and

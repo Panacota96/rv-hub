@@ -86,6 +86,16 @@ full strength: **Install latest**; disabled with *Checking the latest release…
 and **Retry** when the check failed; or a note that installing from the hub is off (tick *Check for new
 releases* to turn it back on). See [usage.md](usage.md) (2.7) for the checks.
 
+While the tool list is being made (at start-up) or refreshed (after an install, **Refresh** or a folder added),
+no card offers an install or an update: a card not yet known as installed says *Looking for installed tools…*,
+and the dialog's **Install** waits until the list is known. An install of the version already installed (or an
+older one) is refused and recorded (`install_not_needed`), as `rv-hub install` does. When a release is listed
+before its files are uploaded (`SHA256SUMS` or `setup.exe` answers HTTP 404), the notice says that the release
+files are not published yet: try again in a few minutes.
+
+Messages (a tool started, an install finished, an error) appear in a notice under the tabs. A long notice wraps
+to the window's width; **Close** next to it dismisses it.
+
 ## Case
 
 ![Case tab](images/hub-case.png)
@@ -119,7 +129,9 @@ installed, Rakvor-signed tool to verify its logs too), the **TSA CA bundle** (`-
 it, every run's timestamp token is also checked for a TSA certificate chain to those roots at the token's genTime;
 without it the TSA signature is checked and the chain is reported as not checked; an unreadable bundle is refused
 before the run starts), 1 or 2 hash algorithms, the report language, the examiner and case id, and the trust section
-(trusted timestamp, PDF signing certificate and password — kept in memory only — and the custody form).
+(trusted timestamp, PDF signing certificate and password — kept in memory only — and the custody form). The
+signing certificate path is applied (and recorded once) when you leave the field or press Enter, so a path with
+spaces can be typed as it is.
 
 **Start verification** shows progress, the elapsed time (always moving), the estimated time remaining and **Cancel**.
 The results table has one row per item — the case log, each run, each re-hashed evidence file — with its verdict

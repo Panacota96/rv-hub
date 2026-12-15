@@ -79,7 +79,7 @@ la même option pour son contrôle croisé), ou *Outils → Dossiers portables* 
 
 ### 2.2 Créer l'affaire (enregistrement)
 
-Le hub ne crée jamais d'affaire. Dans la GUI, *Dossier → Créer un dossier* sur un dossier vide y lance rv-hashinv ;
+Le hub ne crée jamais d'affaire. Dans la GUI, *Affaire → Créer une affaire* sur un dossier vide y lance rv-hashinv ;
 en ligne de commande :
 
 ```powershell
@@ -242,7 +242,14 @@ Sur une carte non installée, le contrôle d'installation est toujours affiché 
 carte est atténuée : **Installer la dernière** quand la vérification des versions a la dernière version ; le même
 bouton désactivé avec *Vérification de la dernière version…* pendant la vérification ; la raison et
 **Réessayer** (qui relance la vérification) en cas d'échec ; et une note indiquant que l'installation depuis le
-hub est désactivée, et comment la réactiver, quand la vérification des versions est désactivée.
+hub est désactivée, et comment la réactiver, quand la vérification des versions est désactivée. Pendant que la
+liste des outils est établie (démarrage) ou actualisée (après une installation), aucune carte ne propose
+d'installer ni de mettre à jour (une carte encore inconnue indique *Recherche des outils installés…*) : tant que la
+liste n'est pas connue, une carte pourrait proposer d'installer un outil déjà installé, ou de mettre à jour vers
+la version qui vient d'être installée. La version déjà installée (ou une plus ancienne) n'est jamais réinstallée
+depuis l'application de bureau : c'est refusé et enregistré (`install_not_needed`), comme le fait `rv-hub install`
+sans `--reinstall`. Une version listée avant que ses fichiers ne soient téléversés répond HTTP 404 : l'installation
+s'arrête avec `install_failed`, code `not_published`, et le message dit de réessayer dans quelques minutes.
 
 ```mermaid
 flowchart TD
@@ -318,7 +325,7 @@ décompresse lui-même.
 | `TIMESTAMP_PENDING` | low | Lancez `<tool> timestamp <run>/logs` (ou `rv-hub timestamp` pour une exécution du hub) une fois en ligne. |
 | `CROSSCHECK_UNAVAILABLE` | info | Installez l'outil (signé) sur le poste de vérification, ou acceptez que seul le contrôle du hub s'applique ; indiquez-le. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | L'exécutable de l'outil a changé (ou perdu sa signature Rakvor) après sa découverte, il n'a donc pas été lancé. Actualisez l'onglet Outils (ou relancez la CLI, qui redécouvre), contrôlez le nouvel exécutable et vérifiez de nouveau. |
-| `RUN_LOG_INTACT` | info | La trace de l'exécution est inchangée. Lisez aussi les autres codes de la même exécution. |
+| `RUN_LOG_INTACT` | info | La vérification n'a trouvé aucune entrée modifiée, supprimée ou réordonnée ni aucune sortie enregistrée modifiée. Lisez aussi les autres codes de la même exécution. |
 
 La raison de contrôle croisé « same verdict at chain level; this tool's verify-log does not check truncation against
 the case log » n'est pas un problème : c'est la différence connue entre outils (rv-hub#21), donnée seulement pour

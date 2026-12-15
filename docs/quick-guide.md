@@ -42,7 +42,7 @@ run's own audit log when it starts.
 | **Tools**, **Case**, **Verify** (tabs) | Switch between the three views. | `ui_tab_selected` |
 | **Refresh** (Tools tab) | Looks for the installed tools again (installed programs, `%LOCALAPPDATA%\Programs\Rakvor`, the `PATH`, the added folders). | `ui_tools_refreshed`, `ui_tools_listed` |
 | **Check for new releases (every Rakvor tool)** | Asks github.com once for the latest release of every tool (the check itself downloads nothing; the **Install latest** and **Update to %{latest}** buttons it brings download only when clicked). | `ui_release_check_changed` |
-| **Install latest** or **Update to %{latest}** (on a tool's card, for example **Update to 0.4.4**) | Shown when the tool is not installed, or when the release check found a newer release. Downloads the release's installer and `SHA256SUMS` from github.com, checks the SHA-256 and the Rakvor signature, then opens the installer: you accept the licence yourself. Asks first (the install dialog below). The tool list is refreshed when it ends. On a card that is not installed the button stays at full strength: disabled with *Checking the latest release…* while the check runs; replaced by the reason and **Retry** when the check failed, or by a note that installing from the hub is off when the release check is turned off. Hidden on an installed card that is up to date. | `ui_install_clicked`, then (after **Install**) `install_requested`, `install_downloaded`, `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished`, `install_cleaned` (or `install_refused` / `install_failed`) |
+| **Install latest** or **Update to %{latest}** (on a tool's card, for example **Update to 0.4.4**) | Shown when the tool is not installed, or when the release check found a newer release. Downloads the release's installer and `SHA256SUMS` from github.com, checks the SHA-256 and the Rakvor signature, then opens the installer: you accept the licence yourself. Asks first (the install dialog below). The tool list is refreshed when it ends. On a card that is not installed the button stays at full strength: disabled with *Checking the latest release…* while the check runs; replaced by the reason and **Retry** when the check failed, or by a note that installing from the hub is off when the release check is turned off. Hidden on an installed card that is up to date. While the tool list is being made or refreshed (start-up, after an install) no card offers it (*Looking for installed tools…*); an install of the version already installed is refused (`install_not_needed`). Release files not published yet (HTTP 404): the notice says to try again in a few minutes. | `ui_install_clicked`, then (after **Install**) `install_requested`, `install_downloaded`, `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished`, `install_cleaned` (or `install_refused` / `install_failed`) |
 | **Retry** (on a card that is not installed, when the release check failed) | Runs the release check of every tool again. | `ui_release_check_retried` |
 | **Install**, **Cancel** (install dialog) | The dialog opened by **Install latest**, **Update to %{latest}** and **Update RV Hub** shows the tool's title and id, the version to install (and the installed one), the release page, and what happens next (download `setup.exe` and `SHA256SUMS`, check the SHA-256 and the Rakvor signature, open the normal installer; for the hub, the hub closes), and what a pass does not prove: `SHA256SUMS` comes from the same release, so whoever controls the GitHub account or the signing key passes both checks; the signature does not say which tool or version; revocation is not checked (details in [usage.md](usage.md) 2.7). **Install** starts it; **Cancel** or Escape starts nothing. **Install** is written before anything is downloaded, and nothing starts if it cannot be written; **Cancel** is recorded too. The command line (`rv-hub install`) has no dialog: it is already an explicit command. | `ui_install_confirmed`, `ui_install_cancelled` |
 | **Update RV Hub** (next to the new-release line at the top) | Asks first (install dialog), then the same download and checks for RV Hub's own installer; once the installer is open, RV Hub closes so the installer can replace it. Disabled while a verification runs. | the same `install_*` entries, then `install_handed_over` and `hub_closing_for_update` |
@@ -62,7 +62,7 @@ run's own audit log when it starts.
 | **Start verification** | Starts the verification with the settings shown. | `ui_verify_started` (and `ui_start_clicked` in the run) |
 | **Cancel** | Stops the verification. | `ui_cancel_clicked` |
 | **Open report**, **Open run folder** | Open the statistics page or `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
-| **✕** (next to a notice) | Dismisses the notice. | Nothing |
+| **Close** (next to a notice) | Dismisses the notice (a long notice wraps to the window's width). | Nothing |
 | **How to use** (top bar, next to the tabs) | Opens the help of the current tab: what it is for, the steps, every field (required or optional, default, what to enter, what makes it invalid) and what it writes. Switch to another tab's help at the top of the panel; **Close** or Escape closes it; **Open the guide** opens this page from the install folder. Required fields are marked ` *` in the window, and every field shows its meaning when hovered. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 The **Interface language** selector (top right) is recorded as `ui_interface_language_changed`.
@@ -81,7 +81,7 @@ Lists the Rakvor tools installed on this PC, checks that each one is signed by R
 2. For a portable copy (for example on a USB stick), type its folder in Add a portable folder and press Add.
 3. Open a case in the Case tab first if the tool should work on it, then press Launch on the tool's card.
 4. Confirm in the dialog when no case is open or the tool is not Rakvor-signed (read the risk first).
-5. To install or update, keep the release check on, press Install latest or Update to &lt;version&gt;, read the dialog and press Install.
+5. To install or update, keep the release check on, press Install latest or Update to &lt;version&gt;, read the dialog and press Install. The Install latest and Update buttons on tool cards appear only after the list of installed tools has been made.
 
 | Field (as shown) | What it means | Required? | What to enter | Invalid when |
 | --- | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ Lists the Rakvor tools installed on this PC, checks that each one is signed by R
 | **Refresh** | Looks for the installed tools again (installed programs, %LOCALAPPDATA%\Programs\Rakvor, the PATH and the added folders) and checks the releases again. | Button | Click. | - |
 | **Launch** | Opens the tool's desktop app on the open case (--case-dir), or without a case when none is open; RV Triage always opens without one. The executable is hashed and its signature checked again first. | Button | Click (disabled when the tool is not installed). | Refused when the executable changed since it was listed. |
 | **Open** | The launch dialog, shown for a launch without a case, a collection tool, or a tool that is not Rakvor-signed: Open (or I understand the risk, open it) starts the tool, Cancel starts nothing. Your answer is recorded. | Button | Read the dialog, then click Open or Cancel (Escape cancels). | - |
-| **Install latest** | Install latest (tool not installed) or Update to &lt;version&gt; (newer release found): downloads the release's installer and SHA256SUMS from github.com, checks the SHA-256 and the Rakvor signature, then opens the normal installer. | Button | Click, then confirm in the install dialog. | Refused when the SHA-256 does not match SHA256SUMS or the signature does not chain to the Rakvor root. |
+| **Install latest** | Install latest (tool not installed) or Update to &lt;version&gt; (newer release found): downloads the release's installer and SHA256SUMS from github.com, checks the SHA-256 and the Rakvor signature, then opens the normal installer. | Button | Click, then confirm in the install dialog. | Refused when the SHA-256 does not match SHA256SUMS or the signature does not chain to the Rakvor root. Installing the same version or an older one is refused. To reinstall, use rv-hub install &lt;tool&gt; --reinstall. |
 | **Retry** | Runs the release check of every tool again after it failed (for example without network). | Button | Click. | - |
 | **Install** | The install dialog: the tool, the version, the release page, the steps and what a pass does not prove. Install starts the download; Cancel or Escape starts nothing. Install is recorded before anything is downloaded. | Button | Read the dialog, then click Install or Cancel. | Install is disabled while another install runs, when the release check is off, or (RV Hub) while a verification runs. |
 | **Update RV Hub** | Shown at the top when a newer RV Hub release exists: installs it the same way, then RV Hub closes so that the installer can replace it. | Button | Click, then confirm in the install dialog. | Disabled while a verification runs. |
@@ -133,7 +133,7 @@ What it writes and shows:
 
 ### Verify
 
-Verifies the whole case: the case log, every run's audit log and recorded outputs, the timestamps, optionally the evidence again, and a cross-check by each run's own tool. An intact case shows that nothing recorded was changed, not that a finding is true.
+Verifies the whole case: the case log, every run's audit log and recorded outputs, the timestamps, optionally the evidence again, and a cross-check by each run's own tool. An intact case shows that verification found no edited, deleted or reordered entry and no changed output (truncation and a full rewrite of a log need an outside anchor: the case log or a timestamp), not that a finding is true.
 
 1. Fill Case folder (it follows the case opened in the Case tab).
 2. Choose the options: re-hash the evidence, the cross-check, a TSA CA bundle, one or two hash algorithms.
@@ -155,7 +155,7 @@ Verifies the whole case: the case log, every run's audit log and recorded output
 | **Case ID** | The case identifier, checked against case.json. | Optional (default: empty (the id in case.json)) | Text, for example CASE-2026-014; leave empty to use the case's own id. | An id of another case is refused. |
 | **Custody form** | The custody form written with the reports: Colombia (Fiscalia) or France (scelle). | Optional (default: Colombia) | Pick in the list. | - |
 | **Trusted timestamp** | Adds a trusted timestamp (RFC 3161) to the verification run's audit log, from the TSA address shown. | Optional (default: ticked, DigiCert's TSA address) | Tick, and keep or type the TSA address (an http:// or https:// URL). | TSA unreachable: the run goes on and a warning says the timestamp is missing (add it later with rv-hub timestamp). |
-| **Signing certificate (.p12/.pfx)** | Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it. | Optional (default: empty (PDFs not signed)) | A file path or Browse...; leave empty for unsigned PDFs. | A file that does not exist: the start is refused with a message. |
+| **Signing certificate (.p12/.pfx)** | Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it. | Optional (default: empty (PDFs not signed)) | A file path or Browse...; leave empty for unsigned PDFs. The typed path is applied when the field loses focus or Enter is pressed. | A file that does not exist: the start is refused with a message. |
 | **Certificate password** | The password of the signing certificate. Kept in memory only, never written to a log. | Optional (default: empty) | The certificate's password. | A wrong password: the certificate cannot be opened and an error is shown. |
 | **Start verification** | Starts the verification with the settings shown; they are locked while it runs. | Button | Click (enabled when Case folder is filled). | - |
 | **Cancel** | Stops the verification after the current item; partial reports are written and the cancellation is in the audit log. | Button | Click (shown while it runs). | - |
@@ -166,7 +166,7 @@ What it writes and shows:
 
 - The verification run: &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) and &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;\reports (statistics.json, .html and .pdf per language, one folder per item).
 - case-log.jsonl in the case folder gets run_started and run_finished for this run; no evidence file and nothing else in the case is changed.
-- Only when the case log is broken is the run written to Output folder if the case log is broken instead.
+- Only when the case log is broken is the run written to Output folder instead.
 - On screen: progress, elapsed and remaining time, counts by severity, finding codes, the Results table (item, kind, status, findings) and the warnings.
 - Session log: %LOCALAPPDATA%\Rakvor\RV Hub\logs\&lt;SESSION-ID&gt;\audit.jsonl records the options and the start; the options also go into the run's own audit log.
 
@@ -443,4 +443,4 @@ flowchart TB
 
 `tools` and `launch` write only the hub's session log; `case` writes nothing. `verify` writes its run inside the case folder, under
 `<CASE>/runs/rv-hub/<RUN-ID>/`, and only falls back to `--out` when the case log itself is broken. Keep the case
-folder whole: each run's log folder is the proof of what was checked.
+folder whole: each run's log folder records what was checked.

@@ -100,9 +100,8 @@ front-end). `<hub data>` is `%LOCALAPPDATA%\Rakvor\RV Hub` on Windows, `$XDG_DAT
 
 `rv-hub case` and `rv-hub describe` write no session log; `rv-hub verify` writes its own run log instead.
 
-What the session log proves: which executable (by SHA-256) was started, on which case, when, by whom, and whether an
-untrusted build was knowingly used. It does not prove what the started tool then did; that is in the tool's own run
-log in the case.
+The session log records which executable (by SHA-256) was started, on which case, when, by whom, and whether an
+untrusted build was knowingly used. The tool's own run log in the case records its subsequent actions.
 
 ## Verification run log
 

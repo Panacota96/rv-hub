@@ -366,8 +366,8 @@
     "out_dir": "Dossier de sortie",
     "browse": "Parcourir…",
     "examiner": "Expert",
-    "case": "Référence du dossier",
-    "case_hint": "facultatif, ex. DOSSIER-2026-014",
+    "case": "Référence de l'affaire",
+    "case_hint": "facultatif, ex. AFFAIRE-2026-014",
     "jurisdiction": "Fiche de possession",
     "jur_co": "Colombie (Fiscalía)",
     "jur_fr": "France (scellé)",
@@ -404,7 +404,7 @@
     "out_dir_broken": "Dossier de sortie si le journal de l'affaire est rompu",
     "codes": "Codes des constatations",
     "tab_tools": "Outils",
-    "tab_case": "Dossier",
+    "tab_case": "Affaire",
     "tab_verify": "Vérifier",
     "tools_title": "Outils Rakvor installés",
     "tools_help": "Trouvés dans les programmes installés, %LOCALAPPDATA%\\Programs\\Rakvor, le PATH et les dossiers que vous ajoutez. La signature de chaque exécutable est vérifiée par rapport à la racine Rakvor.",
@@ -426,9 +426,9 @@
     "src_user": "dossier ajouté",
     "install_path": "Chemin",
     "launch": "Lancer",
-    "launch_tip_case": "Ouvre l'outil sur le dossier ouvert (--case-dir).",
-    "launch_tip_no_case": "Aucun dossier ouvert : l'outil s'ouvre sans dossier (on vous le demande d'abord).",
-    "launch_tip_collection": "S'ouvre sans dossier : RV Triage s'exécute sur la machine collectée, depuis un support amovible ; enregistrez son paquet avec RV HashInv.",
+    "launch_tip_case": "Ouvre l'outil sur l'affaire ouverte (--case-dir).",
+    "launch_tip_no_case": "Aucune affaire ouverte : l'outil s'ouvre sans affaire (on vous le demande d'abord).",
+    "launch_tip_collection": "S'ouvre sans affaire : RV Triage s'exécute sur la machine collectée, depuis un support amovible ; enregistrez son paquet avec RV HashInv.",
     "not_installed": "non installé",
     "role_collection": "collecte — s'exécute sur la machine suspecte",
     "builtin_describe": "Décrit par la table intégrée (l'exécutable ne s'est pas décrit).",
@@ -440,8 +440,8 @@
     "refresh": "Actualiser",
     "discovering": "Recherche des outils…",
     "confirm_title": "Confirmer le lancement",
-    "confirm_no_case": "Aucun dossier n'est ouvert. %{tool} s'ouvrira sans dossier.",
-    "confirm_collection": "%{tool} s'exécute sur la machine collectée, depuis un support amovible : il s'ouvre sans dossier, jamais sur le dossier ouvert.",
+    "confirm_no_case": "Aucune affaire n'est ouverte. %{tool} s'ouvrira sans affaire.",
+    "confirm_collection": "%{tool} s'exécute sur la machine collectée, depuis un support amovible : il s'ouvre sans affaire, jamais sur l'affaire ouverte.",
     "confirm_untrusted": "%{tool} n'est pas signé Rakvor (%{status}).",
     "confirm_recorded": "Votre confirmation est enregistrée dans le journal d'audit du hub.",
     "confirm_go": "Ouvrir",
@@ -459,8 +459,8 @@
     "case_open_hint": "ex. E:\\AFFAIRE-014 (le dossier avec case.json)",
     "case_close": "Fermer",
     "recent": "Récents",
-    "create_case": "Créer un dossier",
-    "create_case_help": "Un dossier est créé par l'outil d'entrée (rv-hashinv) dans un dossier vide ; RV Hub n'écrit jamais case.json lui-même.",
+    "create_case": "Créer une affaire",
+    "create_case_help": "Une affaire est créée par l'outil d'entrée (rv-hashinv) dans un dossier vide ; RV Hub n'écrit jamais case.json lui-même.",
     "create_hint": "dossier vide ou nouveau",
     "create_err_empty": "Choisissez le dossier de la nouvelle affaire.",
     "create_err_file": "%{path} est un fichier, pas un dossier.",
@@ -468,7 +468,7 @@
     "create_err_not_empty": "%{path} n'est pas vide : une nouvelle affaire nécessite un dossier vide.",
     "create_err_no_intake": "L'outil d'entrée (rv-hashinv) n'est pas installé.",
     "case_not_folder": "Pas un dossier : %{path}",
-    "no_case_open": "Aucun dossier n'est ouvert. Ouvrez un dossier d'affaire ou créez-en un.",
+    "no_case_open": "Aucune affaire n'est ouverte. Ouvrez un dossier d'affaire ou créez une affaire.",
     "not_a_case_yet": "Ce dossier n'est pas encore une affaire (pas de case.json).",
     "case_id": "Affaire",
     "created": "Créé",
@@ -498,13 +498,13 @@
     "st_cancelled": "annulée",
     "st_failed": "échouée",
     "st_running": "en cours ou interrompue",
-    "st_not_in_case_log": "absente du journal du dossier",
+    "st_not_in_case_log": "absente du journal de l'affaire",
     "totals_title": "Constats par gravité (toutes les exécutions)",
     "problems_title": "Problèmes de lecture du dossier",
     "no_problems": "Aucun problème de lecture.",
-    "case_log_intact": "Chaîne du journal du dossier intacte (contrôle rapide)",
-    "case_log_broken": "Chaîne du journal du dossier rompue : lancez Vérifier",
-    "case_log_none": "Pas encore de journal du dossier",
+    "case_log_intact": "Chaîne du journal de l'affaire intacte (contrôle rapide)",
+    "case_log_broken": "Chaîne du journal de l'affaire rompue : lancez Vérifier",
+    "case_log_none": "Pas encore de journal de l'affaire",
     "no_suggestions": "Rien à suggérer : chaque élément enregistré a été examiné par les outils qui l'acceptent.",
     "launch_suggested": "Ouvrir %{tool}",
     "suggest_timestamp_hint": "Lancez `timestamp` depuis la fenêtre ou la ligne de commande de l'outil une fois en ligne.",
@@ -514,7 +514,7 @@
     "col_item": "Élément",
     "col_kind": "Type",
     "col_verdict": "Verdict",
-    "kind_case_log": "journal du dossier",
+    "kind_case_log": "journal de l'affaire",
     "kind_run": "exécution",
     "kind_evidence": "élément",
     "verdict_ok": "correct",
@@ -553,7 +553,30 @@
     "install_confirm_hub": "RV Hub se ferme après avoir lancé son propre installateur, pour que l'installateur puisse le remplacer.",
     "install_confirm_recorded": "Installer est écrit dans le journal de session avant tout téléchargement (s'il ne peut pas l'être, rien ne démarre) ; Annuler est aussi enregistré.",
     "install_confirm_go": "Installer",
-    "installing_other": "Une autre installation est en cours : attendez qu'elle soit terminée."
+    "installing_other": "Une autre installation est en cours : attendez qu'elle soit terminée.",
+    "dismiss": "Fermer",
+    "discovering_installed": "Recherche des outils installés…",
+    "install_not_needed": "%{tool} %{installed} est installé et la dernière version est %{version} : rien à installer.",
+    "install_wait_discovery": "La liste des outils est en cours d'actualisation : attendez qu'elle soit terminée.",
+    "install_window_closed": "la fenêtre a été fermée",
+    "install_err_disabled": "la vérification des versions est désactivée (RV_NO_UPDATE_CHECK ou le réglage) : rien n'a été téléchargé",
+    "install_err_unknown_tool": "%{tool} n'est pas un outil Rakvor que RV Hub installe",
+    "install_err_bad_version": "%{version} n'est pas une version publiée (X.Y.Z)",
+    "install_err_network": "le téléchargement a échoué (%{error})",
+    "install_err_not_published": "les fichiers de la version ne sont pas encore publiés (%{file} introuvable) : réessayez dans quelques minutes",
+    "install_err_io": "un fichier n'a pas pu être écrit ou lu (%{error})",
+    "install_err_no_checksum": "refusé : SHA256SUMS n'a pas de ligne unique pour %{file}",
+    "install_err_checksum": "refusé : %{file} a le SHA-256 %{actual}, SHA256SUMS indique %{expected}",
+    "install_err_not_signed": "refusé : l'installateur n'est pas signé sous la racine Rakvor (%{status})",
+    "install_err_launch": "l'installateur n'a pas pu être démarré (%{error})",
+    "install_err_audit": "le journal de session ne peut pas être écrit, donc rien de plus n'est fait (%{error})",
+    "launch_err_missing_exe": "l'exécutable est absent ou illisible ; actualisez la liste des outils (%{detail})",
+    "launch_err_changed": "l'exécutable a changé depuis l'inventaire (le SHA-256 était %{expected}, il est maintenant %{actual}) : actualisez la liste des outils",
+    "launch_err_not_a_case": "le dossier ne peut pas être ouvert comme affaire (%{detail})",
+    "launch_err_spawn": "le programme n'a pas pu être démarré (%{detail})",
+    "launch_err_audit": "le journal de session ne peut pas être écrit (%{detail})",
+    "root_sha256": "SHA-256 de la racine %{sha256}",
+    "timestamp_warning": "Horodatage : %{reason}"
   },
   "suggest": {
     "title": "Prochaines étapes suggérées",
@@ -601,17 +624,17 @@
     },
     "tools": {
       "title": "Outils",
-      "purpose": "Liste les outils Rakvor installés sur ce PC, vérifie que chacun est signé par Rakvor et ouvre un outil sur le dossier ouvert. Il peut aussi installer ou mettre à jour un outil depuis sa version officielle.",
+      "purpose": "Liste les outils Rakvor installés sur ce PC, vérifie que chacun est signé par Rakvor et ouvre un outil sur l'affaire ouverte. Il peut aussi installer ou mettre à jour un outil depuis sa version officielle.",
       "steps": [
         "Lisez chaque carte : version, où il a été trouvé et le badge de signature (Signé Rakvor, Non signé, Signé par une autre racine, Signature invalide).",
         "Pour une copie portable (par exemple sur une clé USB), saisissez son dossier dans Ajouter un dossier portable et appuyez sur Ajouter.",
-        "Ouvrez d'abord un dossier dans l'onglet Dossier si l'outil doit travailler dessus, puis appuyez sur Lancer sur la carte de l'outil.",
-        "Confirmez dans la boîte de dialogue quand aucun dossier n'est ouvert ou que l'outil n'est pas signé par Rakvor (lisez d'abord le risque).",
-        "Pour installer ou mettre à jour, laissez la recherche de versions active, appuyez sur Installer la dernière ou Mettre à jour vers <version>, lisez la boîte de dialogue et appuyez sur Installer."
+        "Ouvrez d'abord une affaire dans l'onglet Affaire si l'outil doit travailler dessus, puis appuyez sur Lancer sur la carte de l'outil.",
+        "Confirmez dans la boîte de dialogue quand aucune affaire n'est ouverte ou que l'outil n'est pas signé par Rakvor (lisez d'abord le risque).",
+        "Pour installer ou mettre à jour, laissez la recherche de versions active, appuyez sur Installer la dernière ou Mettre à jour vers <version>, lisez la boîte de dialogue et appuyez sur Installer. Les boutons Installer la dernière et Mettre à jour des cartes n'apparaissent qu'une fois la liste des outils installés établie."
       ],
       "outputs": [
         "Journal de session : %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl (chaque clic, lancement et étape d'installation avec son heure UTC), avec audit.log et environment.json dans le même dossier.",
-        "Réglages : %LOCALAPPDATA%\\Rakvor\\RV Hub\\settings.json (dossiers ajoutés, dossiers récents, langue de l'interface).",
+        "Réglages : %LOCALAPPDATA%\\Rakvor\\RV Hub\\settings.json (dossiers ajoutés, affaires récentes, langue de l'interface).",
         "À l'écran : une carte par outil avec sa version, sa source, son chemin, son badge de signature et sa ligne de version ; lancements et installations se terminent par un avis.",
         "Rien n'est écrit dans un dossier d'affaire depuis cet écran ; une installation télécharge dans un dossier temporaire qu'une installation suivante supprime."
       ],
@@ -634,13 +657,13 @@
           "required": "button"
         },
         "launch": {
-          "meaning": "Ouvre l'application de bureau de l'outil sur le dossier ouvert (--case-dir), ou sans dossier s'il n'y en a pas ; RV Triage s'ouvre toujours sans dossier. L'exécutable est d'abord haché et sa signature vérifiée à nouveau.",
+          "meaning": "Ouvre l'application de bureau de l'outil sur l'affaire ouverte (--case-dir), ou sans affaire s'il n'y en a pas ; RV Triage s'ouvre toujours sans affaire. L'exécutable est d'abord haché et sa signature vérifiée à nouveau.",
           "input": "Cliquez (désactivé si l'outil n'est pas installé).",
           "required": "button",
           "validation": "Refusé si l'exécutable a changé depuis qu'il a été listé."
         },
         "confirm_launch": {
-          "meaning": "La boîte de dialogue de lancement, pour un lancement sans dossier, un outil de collecte ou un outil non signé par Rakvor : Ouvrir (ou Je comprends le risque, ouvrir) démarre l'outil, Annuler ne démarre rien. Votre réponse est enregistrée.",
+          "meaning": "La boîte de dialogue de lancement, pour un lancement sans affaire, un outil de collecte ou un outil non signé par Rakvor : Ouvrir (ou Je comprends le risque, ouvrir) démarre l'outil, Annuler ne démarre rien. Votre réponse est enregistrée.",
           "input": "Lisez la boîte de dialogue, puis cliquez sur Ouvrir ou Annuler (Échap annule).",
           "required": "button"
         },
@@ -648,7 +671,7 @@
           "meaning": "Installer la dernière (outil non installé) ou Mettre à jour vers <version> (version plus récente trouvée) : télécharge depuis github.com l'installateur et SHA256SUMS de la version, vérifie le SHA-256 et la signature Rakvor, puis ouvre l'installateur normal.",
           "input": "Cliquez, puis confirmez dans la boîte de dialogue d'installation.",
           "required": "button",
-          "validation": "Refusé si le SHA-256 ne correspond pas à SHA256SUMS ou si la signature ne remonte pas à la racine Rakvor."
+          "validation": "Refusé si le SHA-256 ne correspond pas à SHA256SUMS ou si la signature ne remonte pas à la racine Rakvor. L'installation de la même version ou d'une version antérieure est refusée. Pour réinstaller, utilisez rv-hub install <tool> --reinstall."
         },
         "retry": {
           "meaning": "Relance la recherche de versions de tous les outils après un échec (par exemple sans réseau).",
@@ -682,47 +705,47 @@
       }
     },
     "case": {
-      "title": "Dossier",
+      "title": "Affaire",
       "purpose": "Affiche un résumé en lecture seule d'un dossier d'affaire : référence, fiche de possession, contrôle du journal de l'affaire, éléments de preuve enregistrés, chaque exécution d'outil avec ses constats et les prochaines étapes suggérées. Rien n'est modifié dans le dossier de l'affaire.",
       "steps": [
-        "Saisissez ou parcourez le dossier de l'affaire (celui qui contient case.json) et appuyez sur Ouvrir, choisissez un dossier dans Récents, ou déposez le dossier sur la fenêtre.",
+        "Saisissez ou parcourez le dossier de l'affaire (celui qui contient case.json) et appuyez sur Ouvrir, choisissez une affaire dans Récents, ou déposez le dossier sur la fenêtre.",
         "Lisez l'en-tête (référence, fiche de possession, contrôle du journal), puis les tableaux Éléments de preuve et Exécutions.",
         "Si les éléments ont été déplacés, remplissez Copies des scellés dans avec le dossier où ils sont maintenant.",
-        "Utilisez les boutons Ouvrir <outil> de Prochaines étapes suggérées pour ouvrir le bon outil sur le dossier.",
-        "Pas encore de dossier : saisissez un dossier vide à côté de Créer un dossier et appuyez sur Créer un dossier ; RV HashInv s'ouvre pour le créer."
+        "Utilisez les boutons Ouvrir <outil> de Prochaines étapes suggérées pour ouvrir le bon outil sur l'affaire.",
+        "Pas encore d'affaire : saisissez un dossier vide à côté de Créer une affaire et appuyez sur Créer une affaire ; RV HashInv s'ouvre pour la créer."
       ],
       "outputs": [
         "Rien n'est écrit dans le dossier de l'affaire : la vue est en lecture seule.",
-        "Journal de session : %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl enregistre chaque dossier ouvert, actualisé ou fermé et chaque outil lancé.",
+        "Journal de session : %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl enregistre chaque affaire ouverte, actualisée ou fermée et chaque outil lancé.",
         "À l'écran : l'en-tête, le tableau Éléments de preuve (ID, fichier, taille, examiné par), le tableau Exécutions (outil, ID d'exécution, heure, constats É/M/F/I, horodatage, statut), les constats par gravité, les problèmes de lecture et les suggestions.",
         "Le dossier est relu quand la fenêtre reprend le focus (un outil a pu ajouter une exécution)."
       ],
       "field": {
         "case_folder": {
           "meaning": "Le dossier d'affaire à afficher : celui qui contient case.json, créé par l'outil d'enregistrement (RV HashInv).",
-          "input": "Un chemin de dossier, par exemple E:\\CASE-014 ; appuyez sur Ouvrir ou Entrée, utilisez Parcourir..., un dossier Récents, ou déposez le dossier sur la fenêtre.",
+          "input": "Un chemin de dossier, par exemple E:\\CASE-014 ; appuyez sur Ouvrir ou Entrée, utilisez Parcourir..., la liste Récents, ou déposez le dossier sur la fenêtre.",
           "required": "yes",
           "validation": "Pas un dossier. Un dossier sans case.json s'ouvre avec l'avis qu'il n'est pas encore une affaire."
         },
         "recent": {
-          "meaning": "Les dossiers d'affaire ouverts auparavant sur ce PC (gardés dans settings.json).",
+          "meaning": "Les affaires ouvertes auparavant sur ce PC (gardés dans settings.json).",
           "input": "Choisissez-en un dans la liste.",
           "required": "no",
-          "default": "aucun tant qu'aucun dossier n'a été ouvert"
+          "default": "aucune tant qu'aucune affaire n'a été ouverte"
         },
         "refresh_case": {
           "meaning": "Relit le dossier de l'affaire (fait aussi quand la fenêtre reprend le focus).",
-          "input": "Cliquez (affiché quand un dossier est ouvert).",
+          "input": "Cliquez (affiché quand une affaire est ouverte).",
           "required": "button"
         },
         "close_case": {
-          "meaning": "Ferme la vue du dossier ; rien n'est écrit.",
-          "input": "Cliquez (affiché quand un dossier est ouvert).",
+          "meaning": "Ferme la vue de l'affaire ; rien n'est écrit.",
+          "input": "Cliquez (affiché quand une affaire est ouverte).",
           "required": "button"
         },
         "create_case": {
           "meaning": "Un dossier vide ou nouveau pour une nouvelle affaire. RV Hub n'écrit jamais case.json : il ouvre RV HashInv (l'outil d'enregistrement), qui y crée l'affaire.",
-          "input": "Un chemin de dossier, par exemple E:\\CASE-015, puis appuyez sur Créer un dossier.",
+          "input": "Un chemin de dossier, par exemple E:\\CASE-015, puis appuyez sur Créer une affaire.",
           "required": "no",
           "default": "vide (rien n'est créé)",
           "validation": "Vide, un fichier au lieu d'un dossier, un dossier qui est déjà une affaire ou n'est pas vide, ou RV HashInv non installé."
@@ -743,25 +766,25 @@
     },
     "verify": {
       "title": "Vérifier",
-      "purpose": "Vérifie toute l'affaire : le journal de l'affaire, le journal d'audit et les sorties enregistrées de chaque exécution, les horodatages, éventuellement les éléments de preuve, et un contrôle croisé par l'outil de chaque exécution. Une affaire intacte montre que rien d'enregistré n'a changé, pas qu'un constat est vrai.",
+      "purpose": "Vérifie toute l'affaire : le journal de l'affaire, le journal d'audit et les sorties enregistrées de chaque exécution, les horodatages, éventuellement les éléments de preuve, et un contrôle croisé par l'outil de chaque exécution. Une affaire intacte indique que la vérification n'a trouvé aucune entrée modifiée, supprimée ou réordonnée ni aucune sortie modifiée (la troncature et la réécriture complète d'un journal nécessitent une ancre extérieure : le journal de l'affaire ou un horodatage), pas qu'un constat est vrai.",
       "steps": [
-        "Remplissez Dossier de l'affaire (il suit le dossier ouvert dans l'onglet Dossier).",
+        "Remplissez Dossier de l'affaire (il suit l'affaire ouverte dans l'onglet Affaire).",
         "Choisissez les options : nouveau hachage des éléments, contrôle croisé, AC de l'horodatage, un ou deux algorithmes d'empreinte.",
-        "Indiquez la langue des rapports, l'expert et (facultatif) la référence du dossier ; vérifiez la fiche de possession, l'horodatage et le certificat de signature facultatif.",
+        "Indiquez la langue des rapports, l'expert et (facultatif) la référence de l'affaire ; vérifiez la fiche de possession, l'horodatage et le certificat de signature facultatif.",
         "Appuyez sur Lancer la vérification et suivez la barre de progression ; Annuler l'arrête et écrit des rapports partiels.",
         "Lisez le résumé et le tableau Résultats, puis appuyez sur Ouvrir le rapport ou Ouvrir le dossier de l'exécution."
       ],
       "outputs": [
         "L'exécution de vérification : <CASE>\\runs\\rv-hub\\<RUN-ID>\\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) et <CASE>\\runs\\rv-hub\\<RUN-ID>\\reports (statistics.json, .html et .pdf par langue, un dossier par élément).",
         "case-log.jsonl du dossier de l'affaire reçoit run_started et run_finished pour cette exécution ; aucun élément de preuve ni rien d'autre de l'affaire n'est modifié.",
-        "Seulement si le journal de l'affaire est rompu, l'exécution est écrite dans Dossier de sortie si le journal de l'affaire est rompu.",
+        "Seulement si le journal de l'affaire est rompu, l'exécution est écrite dans Dossier de sortie.",
         "À l'écran : progression, temps écoulé et restant, comptes par gravité, codes de constat, le tableau Résultats (élément, type, statut, constats) et les avertissements.",
         "Journal de session : %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl enregistre les options et le lancement ; les options vont aussi dans le journal d'audit de l'exécution."
       ],
       "field": {
         "case_dir": {
           "meaning": "Le dossier d'affaire à vérifier (celui qui contient case.json).",
-          "input": "Un chemin de dossier, par exemple E:\\CASE-014, ou Parcourir... ; rempli avec le dossier ouvert dans l'onglet Dossier.",
+          "input": "Un chemin de dossier, par exemple E:\\CASE-014, ou Parcourir... ; rempli avec le dossier de l'affaire ouverte dans l'onglet Affaire.",
           "required": "yes",
           "validation": "Vide (Lancer la vérification reste désactivé), pas un dossier d'affaire, ou une référence d'une autre affaire."
         },
@@ -772,7 +795,7 @@
           "default": "décochée"
         },
         "evidence_dir": {
-          "meaning": "Où sont maintenant les copies des éléments, pour le nouveau hachage, quand elles ne sont pas à leur chemin enregistré. Partagé avec l'onglet Dossier.",
+          "meaning": "Où sont maintenant les copies des éléments, pour le nouveau hachage, quand elles ne sont pas à leur chemin enregistré. Partagé avec l'onglet Affaire.",
           "input": "Un chemin de dossier ou Parcourir... (actif quand le nouveau hachage est coché).",
           "required": "no",
           "default": "vide (les chemins enregistrés)",
@@ -816,7 +839,7 @@
           "default": "votre utilisateur Windows"
         },
         "case_id": {
-          "meaning": "La référence du dossier, comparée à case.json.",
+          "meaning": "La référence de l'affaire, comparée à case.json.",
           "input": "Texte, par exemple CASE-2026-014 ; laissez vide pour utiliser la référence de l'affaire.",
           "required": "no",
           "default": "vide (la référence de case.json)",
@@ -837,7 +860,7 @@
         },
         "sign_cert": {
           "meaning": "Votre certificat PKCS#12 (.p12 ou .pfx) : chaque rapport PDF est signé avec.",
-          "input": "Un chemin de fichier ou Parcourir... ; laissez vide pour des PDF non signés.",
+          "input": "Un chemin de fichier ou Parcourir... ; laissez vide pour des PDF non signés. Le chemin saisi est appliqué quand le champ perd le focus ou quand on appuie sur Entrée.",
           "required": "no",
           "default": "vide (PDF non signés)",
           "validation": "Un fichier inexistant : le lancement est refusé avec un message."

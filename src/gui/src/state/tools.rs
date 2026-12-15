@@ -129,6 +129,16 @@ impl ToolCard {
     }
 }
 
+/// i18n `ui` key of what a card that is not installed says: before the first discovery has finished the hub
+/// does not know yet whether the tool is installed, so it says it is still looking (HUB-QA-03).
+pub fn status_key(card: &ToolCard, discovered: bool) -> &'static str {
+    if !card.installed && !discovered {
+        "discovering_installed"
+    } else {
+        "not_installed"
+    }
+}
+
 /// The signature that matters for the card: the GUI executable's (what Launch starts), else the CLI's.
 pub fn card_signature(t: &ToolInfo) -> &SignatureStatus {
     if t.gui_exe.is_some() {
@@ -199,8 +209,13 @@ pub type ReleaseCheck = Option<Option<Option<rv_hub_core::releases::Latest>>>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstallButton {
     /// Nothing: the tool is installed and up to date (or its installed version is unknown, or the check found
-    /// no newer release), or the check was never started (tests, screenshots).
+    /// no newer release), the check was never started (tests, screenshots), or the tool list is being
+    /// refreshed while the card is installed.
     Hidden,
+    /// Not installed as far as the last tool list knows, and the tool list is being made (start-up) or
+    /// refreshed (after an install, Refresh, a folder added): no button until it is known whether the tool is
+    /// installed and at which version, only "Looking for installed tools...".
+    Discovering,
     /// Not installed, the release check still runs: **Install latest** drawn disabled, with a hint.
     Checking,
     /// Not installed, the release check could not get the latest release (why): the reason and **Retry**.
@@ -211,11 +226,25 @@ pub enum InstallButton {
     Available(String),
 }
 
-/// The install or update control of a card, from the off switch and the release check. An installed tool only
-/// ever shows **Update to X.Y.Z** (when a newer release exists); a tool that is not installed always shows
-/// something once the check was started, so that the user sees why it cannot be installed yet.
-pub fn install_control(card: &ToolCard, release_off: bool, check: &ReleaseCheck) -> InstallButton {
+/// The install or update control of a card, from the off switch, the release check and the tool list. An
+/// installed tool only ever shows **Update to X.Y.Z** (when a newer release exists); a tool that is not installed
+/// always shows something once the check was started, so that the user sees why it cannot be installed yet.
+/// While the tool list is being made or refreshed (`discovering`), no card offers an install or an update: the
+/// card may be out of date (start-up: every tool looks not installed; after an install: the old version).
+pub fn install_control(
+    card: &ToolCard,
+    release_off: bool,
+    check: &ReleaseCheck,
+    discovering: bool,
+) -> InstallButton {
     let not_installed = !card.installed;
+    if discovering && !release_off {
+        return if not_installed {
+            InstallButton::Discovering
+        } else {
+            InstallButton::Hidden
+        };
+    }
     if release_off {
         return if not_installed {
             InstallButton::Off
@@ -266,7 +295,7 @@ mod tests {
         assert!(!card.installed);
         // Still checking: a disabled button and a hint (not nothing).
         assert_eq!(
-            install_control(&card, false, &Some(None)),
+            install_control(&card, false, &Some(None), false),
             InstallButton::Checking
         );
         // Finished: the latest release, or why it could not be read (with Retry).
@@ -275,7 +304,7 @@ mod tests {
             ("rv-avauth", Err("cannot reach github.com: timeout")),
         ]))));
         assert_eq!(
-            install_control(&card, false, &done),
+            install_control(&card, false, &done, false),
             InstallButton::Available("0.3.0".into())
         );
         let av = cards(&[])
@@ -283,26 +312,32 @@ mod tests {
             .find(|c| c.tool == "rv-avauth")
             .unwrap();
         assert_eq!(
-            install_control(&av, false, &done),
+            install_control(&av, false, &done, false),
             InstallButton::Failed("cannot reach github.com: timeout".into())
         );
         let missing = Some(Some(Some(latest_of(&[]))));
         assert!(matches!(
-            install_control(&card, false, &missing),
+            install_control(&card, false, &missing, false),
             InstallButton::Failed(_)
         ));
         // Turned off (the setting, or found off by the check): a note instead of nothing.
-        assert_eq!(install_control(&card, true, &done), InstallButton::Off);
         assert_eq!(
-            install_control(&card, true, &Some(None)),
+            install_control(&card, true, &done, false),
             InstallButton::Off
         );
         assert_eq!(
-            install_control(&card, false, &Some(Some(None))),
+            install_control(&card, true, &Some(None), false),
+            InstallButton::Off
+        );
+        assert_eq!(
+            install_control(&card, false, &Some(Some(None)), false),
             InstallButton::Off
         );
         // Never started (tests, screenshots): nothing.
-        assert_eq!(install_control(&card, false, &None), InstallButton::Hidden);
+        assert_eq!(
+            install_control(&card, false, &None, false),
+            InstallButton::Hidden
+        );
     }
 
     #[test]
@@ -314,28 +349,85 @@ mod tests {
         assert!(card.installed);
         let newer = Some(Some(Some(latest_of(&[("rv-timeline", Ok("0.3.0"))]))));
         assert_eq!(
-            install_control(&card, false, &newer),
+            install_control(&card, false, &newer, false),
             InstallButton::Available("0.3.0".into())
         );
         // Up to date, failed, running, off: an installed tool shows no install control.
         let same = Some(Some(Some(latest_of(&[("rv-timeline", Ok("0.2.3"))]))));
-        assert_eq!(install_control(&card, false, &same), InstallButton::Hidden);
+        assert_eq!(
+            install_control(&card, false, &same, false),
+            InstallButton::Hidden
+        );
         let failed = Some(Some(Some(latest_of(&[("rv-timeline", Err("timeout"))]))));
         assert_eq!(
-            install_control(&card, false, &failed),
+            install_control(&card, false, &failed, false),
             InstallButton::Hidden
         );
         assert_eq!(
-            install_control(&card, false, &Some(None)),
+            install_control(&card, false, &Some(None), false),
             InstallButton::Hidden
         );
-        assert_eq!(install_control(&card, true, &newer), InstallButton::Hidden);
+        assert_eq!(
+            install_control(&card, true, &newer, false),
+            InstallButton::Hidden
+        );
         // Installed version unknown: not compared, no button.
         t.version = None;
         let unknown = cards(&[t]).remove(0);
         assert_eq!(
-            install_control(&unknown, false, &newer),
+            install_control(&unknown, false, &newer, false),
             InstallButton::Hidden
+        );
+    }
+
+    /// HUB-QA-03 and HUB-QA-04: while the tool list is being made (start-up) or refreshed (after an install), no
+    /// card offers an install or an update, whatever the release check says; a card not (yet) known as installed
+    /// says the hub is still looking. Once the list is known, the buttons come back.
+    #[test]
+    fn no_install_or_update_while_the_tool_list_is_being_made() {
+        let latest = Some(Some(Some(latest_of(&[
+            ("rv-timeline", Ok("0.3.0")),
+            ("rv-imgauth", Ok("0.4.3")),
+        ]))));
+        // Start-up: the cards are built from an empty list, every tool looks "not installed".
+        let startup = cards(&[]);
+        for c in &startup {
+            assert_eq!(
+                install_control(c, false, &latest, true),
+                InstallButton::Discovering,
+                "{}",
+                c.tool
+            );
+            assert_eq!(
+                install_control(c, false, &Some(None), true),
+                InstallButton::Discovering
+            );
+            assert_eq!(status_key(c, false), "discovering_installed");
+            assert_eq!(status_key(c, true), "not_installed");
+        }
+        let timeline = startup.iter().find(|c| c.tool == "rv-timeline").unwrap();
+        assert_eq!(
+            install_control(timeline, false, &latest, false),
+            InstallButton::Available("0.3.0".into())
+        );
+        // After an install: the card still holds the old version until the refreshed list arrives.
+        let d = tempfile::tempdir().unwrap();
+        let mut t = fake_tool(d.path(), "rv-imgauth", SignatureStatus::SignedRakvor);
+        t.version = Some("0.4.2".into());
+        let stale = cards(&[t]).remove(0);
+        assert_eq!(status_key(&stale, true), "not_installed");
+        assert_eq!(
+            install_control(&stale, false, &latest, true),
+            InstallButton::Hidden
+        );
+        assert_eq!(
+            install_control(&stale, false, &latest, false),
+            InstallButton::Available("0.4.3".into())
+        );
+        // Turned off: the note stays (it does not depend on the tool list).
+        assert_eq!(
+            install_control(timeline, true, &latest, true),
+            InstallButton::Off
         );
     }
 

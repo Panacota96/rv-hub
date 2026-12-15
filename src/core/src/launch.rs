@@ -66,7 +66,7 @@ impl std::fmt::Display for LaunchError {
             ),
             LaunchError::Changed { expected, actual } => write!(
                 f,
-                "the executable changed since it was inventoried (SHA-256 {expected} → {actual}): refresh the tool list"
+                "the executable changed since it was inventoried (SHA-256 was {expected}, is now {actual}): refresh the tool list"
             ),
             LaunchError::NotACase(s) | LaunchError::Spawn(s) | LaunchError::Audit(s) => {
                 write!(f, "{s}")

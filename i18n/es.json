@@ -553,7 +553,30 @@
     "install_confirm_hub": "RV Hub se cierra después de iniciar su propio instalador, para que el instalador pueda reemplazarlo.",
     "install_confirm_recorded": "Instalar se escribe en el registro de la sesión antes de descargar nada (si no se puede escribir, no se inicia nada); Cancelar también se registra.",
     "install_confirm_go": "Instalar",
-    "installing_other": "Hay otra instalación en curso: espere a que termine."
+    "installing_other": "Hay otra instalación en curso: espere a que termine.",
+    "dismiss": "Cerrar",
+    "discovering_installed": "Buscando herramientas instaladas…",
+    "install_not_needed": "%{tool} %{installed} está instalado y la última versión es %{version}: no hay nada que instalar.",
+    "install_wait_discovery": "La lista de herramientas se está actualizando: espere a que termine.",
+    "install_window_closed": "la ventana se cerró",
+    "install_err_disabled": "la comprobación de versiones está desactivada (RV_NO_UPDATE_CHECK o el ajuste): no se descargó nada",
+    "install_err_unknown_tool": "%{tool} no es una herramienta Rakvor que RV Hub instale",
+    "install_err_bad_version": "%{version} no es una versión publicada (X.Y.Z)",
+    "install_err_network": "la descarga falló (%{error})",
+    "install_err_not_published": "los archivos de la versión aún no están publicados (%{file} no encontrado): vuelva a intentarlo en unos minutos",
+    "install_err_io": "no se pudo escribir o leer un archivo (%{error})",
+    "install_err_no_checksum": "rechazado: SHA256SUMS no tiene una única línea para %{file}",
+    "install_err_checksum": "rechazado: %{file} tiene el SHA-256 %{actual}, SHA256SUMS indica %{expected}",
+    "install_err_not_signed": "rechazado: el instalador no está firmado bajo la raíz de Rakvor (%{status})",
+    "install_err_launch": "no se pudo iniciar el instalador (%{error})",
+    "install_err_audit": "no se puede escribir el registro de la sesión, así que no se hace nada más (%{error})",
+    "launch_err_missing_exe": "falta el ejecutable o no se puede leer; actualice la lista de herramientas (%{detail})",
+    "launch_err_changed": "el ejecutable cambió desde que se inventarió (el SHA-256 era %{expected} y ahora es %{actual}): actualice la lista de herramientas",
+    "launch_err_not_a_case": "la carpeta no se puede abrir como caso (%{detail})",
+    "launch_err_spawn": "no se pudo iniciar el programa (%{detail})",
+    "launch_err_audit": "no se puede escribir el registro de la sesión (%{detail})",
+    "root_sha256": "SHA-256 de la raíz %{sha256}",
+    "timestamp_warning": "Sello de tiempo: %{reason}"
   },
   "suggest": {
     "title": "Próximos pasos sugeridos",
@@ -607,7 +630,7 @@
         "Para una copia portátil (por ejemplo en una memoria USB), escriba su carpeta en Añadir una carpeta portátil y pulse Añadir.",
         "Abra antes un caso en la pestaña Caso si la herramienta debe trabajar sobre él, y pulse Abrir en la tarjeta de la herramienta.",
         "Confirme en el diálogo cuando no hay caso abierto o la herramienta no está firmada por Rakvor (lea antes el riesgo).",
-        "Para instalar o actualizar, deje activa la búsqueda de versiones, pulse Instalar la última o Actualizar a <versión>, lea el diálogo y pulse Instalar."
+        "Para instalar o actualizar, deje activa la búsqueda de versiones, pulse Instalar la última o Actualizar a <versión>, lea el diálogo y pulse Instalar. Los botones Instalar la última y Actualizar de las tarjetas solo aparecen cuando se ha completado la lista de herramientas instaladas."
       ],
       "outputs": [
         "Registro de la sesión: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl (cada clic, apertura y paso de instalación con su hora UTC), con audit.log y environment.json en la misma carpeta.",
@@ -648,7 +671,7 @@
           "meaning": "Instalar la última (herramienta no instalada) o Actualizar a <versión> (hay una versión más nueva): descarga de github.com el instalador y SHA256SUMS de la versión, comprueba el SHA-256 y la firma de Rakvor, y abre el instalador normal.",
           "input": "Haga clic y confirme en el diálogo de instalación.",
           "required": "button",
-          "validation": "Se rechaza si el SHA-256 no coincide con SHA256SUMS o la firma no se encadena a la raíz Rakvor."
+          "validation": "Se rechaza si el SHA-256 no coincide con SHA256SUMS o la firma no se encadena a la raíz Rakvor. Se rechaza la instalación de la misma versión o de una anterior. Para reinstalar, use rv-hub install <tool> --reinstall."
         },
         "retry": {
           "meaning": "Vuelve a buscar las versiones de todas las herramientas después de un fallo (por ejemplo sin red).",
@@ -743,7 +766,7 @@
     },
     "verify": {
       "title": "Verificar",
-      "purpose": "Verifica todo el caso: el registro del caso, el registro de auditoría y las salidas registradas de cada ejecución, los sellos de tiempo, opcionalmente otra vez la evidencia, y una verificación cruzada por la propia herramienta de cada ejecución. Un caso íntegro muestra que nada de lo registrado cambió, no que un hallazgo sea cierto.",
+      "purpose": "Verifica todo el caso: el registro del caso, el registro de auditoría y las salidas registradas de cada ejecución, los sellos de tiempo, opcionalmente otra vez la evidencia, y una verificación cruzada por la propia herramienta de cada ejecución. Un caso íntegro indica que la verificación no encontró ninguna entrada editada, borrada o reordenada ni ninguna salida modificada (el truncamiento y la reescritura completa de un registro requieren un anclaje externo: el registro del caso o un sello de tiempo), no que un hallazgo sea cierto.",
       "steps": [
         "Rellene Carpeta del caso (sigue al caso abierto en la pestaña Caso).",
         "Elija las opciones: recalcular el hash de la evidencia, la verificación cruzada, una CA de la TSA, uno o dos algoritmos de hash.",
@@ -754,7 +777,7 @@
       "outputs": [
         "La ejecución de verificación: <CASE>\\runs\\rv-hub\\<RUN-ID>\\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) y <CASE>\\runs\\rv-hub\\<RUN-ID>\\reports (statistics.json, .html y .pdf por idioma, una carpeta por elemento).",
         "case-log.jsonl de la carpeta del caso recibe run_started y run_finished de esta ejecución; no se cambia ningún archivo de evidencia ni nada más del caso.",
-        "Solo cuando el registro del caso está roto se escribe la ejecución en Carpeta de salida si el registro del caso está roto.",
+        "Solo cuando el registro del caso está roto se escribe la ejecución en Carpeta de salida.",
         "En pantalla: progreso, tiempo transcurrido y restante, conteos por gravedad, códigos de hallazgo, la tabla Resultados (elemento, tipo, estado, hallazgos) y las advertencias.",
         "Registro de la sesión: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl registra las opciones y el inicio; las opciones también van al registro de auditoría de la propia ejecución."
       ],
@@ -837,7 +860,7 @@
         },
         "sign_cert": {
           "meaning": "Su certificado PKCS#12 (.p12 o .pfx): cada informe PDF se firma con él.",
-          "input": "Una ruta de archivo o Examinar...; déjelo vacío para PDF sin firma.",
+          "input": "Una ruta de archivo o Examinar...; déjelo vacío para PDF sin firma. La ruta escrita se aplica cuando el campo pierde el foco o se pulsa Entrar.",
           "required": "no",
           "default": "vacío (PDF sin firma)",
           "validation": "Un archivo que no existe: el inicio se rechaza con un mensaje."

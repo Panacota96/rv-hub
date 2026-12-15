@@ -30,8 +30,9 @@ review) counts as non-commercial is to be verified by counsel.
 
 RV Hub produces no analysis of evidence. Its contribution to a case is **procedural**: it identifies which tool
 builds were used (version, executable SHA-256, Authenticode signature pinned to the Rakvor root), it records which
-build was started on which case, and it verifies that the case's records (case log, run logs, review logs, registry,
-timestamps and, on request, the evidence files) are unchanged since they were written. Admissibility and weight are
+build was started on which case, and it checks the case log, run logs, review logs, registry, timestamps and, on request,
+the evidence files for changes. Detecting log truncation or a full rewrite requires an outside anchor such as the
+case log or a timestamp. Admissibility and weight are
 decided by a court about the **examiner's evidence**; the hub's verification is one exhibit supporting the chain of
 custody and the integrity of the tools' outputs.
 

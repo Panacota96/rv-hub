@@ -31,7 +31,7 @@ const ABOUT: &str = "RV Hub, the main app of the Rakvor tools: find and check th
 
 const ROOT_LONG_ABOUT: &str = "\
 RV Hub, the main app of the Rakvor tools (rv-triage, rv-hashinv, rv-pdfauth, rv-imgauth, rv-rsmf,
-rv-certcheck, rv-mailauth, rv-timeline). Everything the desktop app does can be done here, without a display:
+rv-certcheck, rv-mailauth, rv-avauth, rv-timeline, rv-report). Everything the desktop app does can be done here, without a display:
   verify    verify a whole case folder and cross-check each run with its own tool (main verb)
   tools     list the installed tools with their version, source and signature
   case      read-only summary of a case folder, with suggested next steps
@@ -281,7 +281,7 @@ FILES WRITTEN:
   No case folder is written by RV Hub; the launched tool writes its own run as usual.
 
 FORENSIC NOTES:
-  - The session log proves which executable (SHA-256) was started on which case, when and by
+  - The session log records which executable (SHA-256) was started on which case, when and by
     whom, and whether an untrusted build was knowingly used.
   - --yes-untrusted is for developer builds only: reports of a run made with an untrusted
     build should say so.
@@ -319,8 +319,12 @@ AUDIT:
   bytes, SHA-256, for SHA256SUMS and the installer), install_checksum_checked (expected,
   actual, matches), install_signature_checked (status), install_launched (pid),
   install_finished (exit code), install_cleaned; install_refused or install_failed with the
-  reason when it stops. Each step is recorded before the next one: when the session log
-  cannot be written, nothing more is downloaded or started (exit 1). For rv-hub,
+  reason when it stops (code not_published when a release file answers HTTP 404: the release
+  is listed before its files are uploaded, try again in a few minutes). Each step is
+  recorded before the next one: when the session log cannot be written, nothing more is
+  downloaded or started (exit 1). install_not_needed (installed and latest version) when the
+  installed version is already the latest release or newer; install_download_kept (the
+  installer's path) when --download-only stops after the checks. For rv-hub,
   install_handed_over says that the installer was left running (its exit code is not
   recorded) and that its download folder is deleted by a later install after 24 h.
 
@@ -334,7 +338,8 @@ LIMITS:
 
 OFF SWITCH:
   RV_NO_UPDATE_CHECK=1 (any value but empty or 0), or the file update-check-off in
-  %APPDATA%\\Rakvor, turns this command off too: nothing is contacted (exit 1).
+  %APPDATA%\\Rakvor, turns this command off too: nothing is contacted (exit 1); the refusal
+  is still written to the session log (install_failed, code disabled) when one can be opened.
 
 EXAMPLES:
   Install RV Timeline, or update it to the latest release:
@@ -1035,13 +1040,14 @@ fn launch_main(a: LaunchCli) -> u8 {
 
 fn install_main(a: InstallCli) -> u8 {
     let off = rv_hub_core::update::disabled();
-    if off {
-        // Turned off: no session log, no network.
-        eprintln!("error: {}", rv_hub_core::install::InstallError::Disabled);
-        return EXIT_ERROR;
-    }
+    // Turned off: no network, but the refusal is recorded like any other (install_failed, code disabled) when a
+    // session log can be opened.
     let mut s = match session(a.actor) {
         Ok(s) => s,
+        Err(_) if off => {
+            eprintln!("error: {}", rv_hub_core::install::InstallError::Disabled);
+            return EXIT_ERROR;
+        }
         Err(c) => return c,
     };
     let temp = rv_hub_core::install::temp_root();
@@ -1053,7 +1059,9 @@ fn install_main(a: InstallCli) -> u8 {
         can_start: true,
     };
     // The installed version: the running hub's own, or the discovered tool's (none when it is not found).
-    let installed = if a.tool == rv_hub_core::TOOL_NAME {
+    let installed = if off {
+        None
+    } else if a.tool == rv_hub_core::TOOL_NAME {
         Some(TOOL_VERSION.to_string())
     } else if rv_hub_core::tools::KNOWN_TOOLS.contains(&a.tool.as_str()) {
         discover(&[])

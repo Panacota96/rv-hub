@@ -553,7 +553,30 @@
     "install_confirm_hub": "RV Hub closes after it starts its own installer, so that the installer can replace it.",
     "install_confirm_recorded": "Install is written to the session log before anything is downloaded (if it cannot be written, nothing starts); Cancel is recorded too.",
     "install_confirm_go": "Install",
-    "installing_other": "Another install is running: wait until it has finished."
+    "installing_other": "Another install is running: wait until it has finished.",
+    "dismiss": "Close",
+    "discovering_installed": "Looking for installed tools…",
+    "install_not_needed": "%{tool} %{installed} is installed and the latest release is %{version}: nothing to install.",
+    "install_wait_discovery": "The tool list is being refreshed: wait until it is finished.",
+    "install_window_closed": "the window closed",
+    "install_err_disabled": "the release check is turned off (RV_NO_UPDATE_CHECK or the setting): nothing was downloaded",
+    "install_err_unknown_tool": "%{tool} is not a Rakvor tool RV Hub installs",
+    "install_err_bad_version": "%{version} is not a release version (X.Y.Z)",
+    "install_err_network": "the download failed (%{error})",
+    "install_err_not_published": "the release files are not published yet (%{file} not found): try again in a few minutes",
+    "install_err_io": "a file could not be written or read (%{error})",
+    "install_err_no_checksum": "refused: SHA256SUMS has no single line for %{file}",
+    "install_err_checksum": "refused: %{file} has SHA-256 %{actual}, SHA256SUMS says %{expected}",
+    "install_err_not_signed": "refused: the installer is not signed under the Rakvor root (%{status})",
+    "install_err_launch": "the installer could not be started (%{error})",
+    "install_err_audit": "the session log cannot be written, so nothing more is done (%{error})",
+    "launch_err_missing_exe": "the executable is missing or cannot be read; refresh the tool list (%{detail})",
+    "launch_err_changed": "the executable changed since it was inventoried (SHA-256 was %{expected}, is now %{actual}): refresh the tool list",
+    "launch_err_not_a_case": "the folder cannot be opened as a case (%{detail})",
+    "launch_err_spawn": "the program could not be started (%{detail})",
+    "launch_err_audit": "the session log cannot be written (%{detail})",
+    "root_sha256": "root SHA-256 %{sha256}",
+    "timestamp_warning": "Timestamp: %{reason}"
   },
   "suggest": {
     "title": "Suggested next steps",
@@ -607,7 +630,7 @@
         "For a portable copy (for example on a USB stick), type its folder in Add a portable folder and press Add.",
         "Open a case in the Case tab first if the tool should work on it, then press Launch on the tool's card.",
         "Confirm in the dialog when no case is open or the tool is not Rakvor-signed (read the risk first).",
-        "To install or update, keep the release check on, press Install latest or Update to <version>, read the dialog and press Install."
+        "To install or update, keep the release check on, press Install latest or Update to <version>, read the dialog and press Install. The Install latest and Update buttons on tool cards appear only after the list of installed tools has been made."
       ],
       "outputs": [
         "Session log: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl (every click, launch and install step with its UTC time), with audit.log and environment.json in the same folder.",
@@ -648,7 +671,7 @@
           "meaning": "Install latest (tool not installed) or Update to <version> (newer release found): downloads the release's installer and SHA256SUMS from github.com, checks the SHA-256 and the Rakvor signature, then opens the normal installer.",
           "input": "Click, then confirm in the install dialog.",
           "required": "button",
-          "validation": "Refused when the SHA-256 does not match SHA256SUMS or the signature does not chain to the Rakvor root."
+          "validation": "Refused when the SHA-256 does not match SHA256SUMS or the signature does not chain to the Rakvor root. Installing the same version or an older one is refused. To reinstall, use rv-hub install <tool> --reinstall."
         },
         "retry": {
           "meaning": "Runs the release check of every tool again after it failed (for example without network).",
@@ -743,7 +766,7 @@
     },
     "verify": {
       "title": "Verify",
-      "purpose": "Verifies the whole case: the case log, every run's audit log and recorded outputs, the timestamps, optionally the evidence again, and a cross-check by each run's own tool. An intact case shows that nothing recorded was changed, not that a finding is true.",
+      "purpose": "Verifies the whole case: the case log, every run's audit log and recorded outputs, the timestamps, optionally the evidence again, and a cross-check by each run's own tool. An intact case shows that verification found no edited, deleted or reordered entry and no changed output (truncation and a full rewrite of a log need an outside anchor: the case log or a timestamp), not that a finding is true.",
       "steps": [
         "Fill Case folder (it follows the case opened in the Case tab).",
         "Choose the options: re-hash the evidence, the cross-check, a TSA CA bundle, one or two hash algorithms.",
@@ -754,7 +777,7 @@
       "outputs": [
         "The verification run: <CASE>\\runs\\rv-hub\\<RUN-ID>\\logs (audit.jsonl, audit.log, hashes.csv, environment.json, timestamp-SEQ.tsr/.json) and <CASE>\\runs\\rv-hub\\<RUN-ID>\\reports (statistics.json, .html and .pdf per language, one folder per item).",
         "case-log.jsonl in the case folder gets run_started and run_finished for this run; no evidence file and nothing else in the case is changed.",
-        "Only when the case log is broken is the run written to Output folder if the case log is broken instead.",
+        "Only when the case log is broken is the run written to Output folder instead.",
         "On screen: progress, elapsed and remaining time, counts by severity, finding codes, the Results table (item, kind, status, findings) and the warnings.",
         "Session log: %LOCALAPPDATA%\\Rakvor\\RV Hub\\logs\\<SESSION-ID>\\audit.jsonl records the options and the start; the options also go into the run's own audit log."
       ],
@@ -837,7 +860,7 @@
         },
         "sign_cert": {
           "meaning": "Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it.",
-          "input": "A file path or Browse...; leave empty for unsigned PDFs.",
+          "input": "A file path or Browse...; leave empty for unsigned PDFs. The typed path is applied when the field loses focus or Enter is pressed.",
           "required": "no",
           "default": "empty (PDFs not signed)",
           "validation": "A file that does not exist: the start is refused with a message."

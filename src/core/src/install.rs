@@ -58,6 +58,9 @@ pub enum InstallError {
     BadVersion(String),
     /// The release check, a download or the network failed.
     Network(String),
+    /// A release file (SHA256SUMS or the installer) is not there yet (HTTP 404): the release is listed as the
+    /// latest while its files are still being built and uploaded. Trying again a few minutes later helps.
+    NotPublished { file: String },
     /// The download folder or file could not be written or read.
     Io(String),
     /// SHA256SUMS has no line (or two different lines) for the installer.
@@ -84,6 +87,7 @@ impl InstallError {
             InstallError::UnknownTool(_) => "unknown_tool",
             InstallError::BadVersion(_) => "bad_version",
             InstallError::Network(_) => "network",
+            InstallError::NotPublished { .. } => "not_published",
             InstallError::Io(_) => "io",
             InstallError::NoChecksum { .. } => "no_checksum",
             InstallError::ChecksumMismatch { .. } => "checksum_mismatch",
@@ -123,6 +127,10 @@ impl std::fmt::Display for InstallError {
             InstallError::UnknownTool(t) => write!(f, "not a Rakvor tool RV Hub installs: {t:?}"),
             InstallError::BadVersion(v) => write!(f, "not a release version (X.Y.Z): {v:?}"),
             InstallError::Network(e) => write!(f, "download failed: {e}"),
+            InstallError::NotPublished { file } => write!(
+                f,
+                "the release files are not published yet ({file}: HTTP 404); try again in a few minutes"
+            ),
             InstallError::Io(e) => write!(f, "{e}"),
             InstallError::NoChecksum { file } => {
                 write!(f, "refused: SHA256SUMS has no single line for {file}")
@@ -232,9 +240,25 @@ pub fn parse_sums(text: &str, file: &str) -> Option<String> {
     found
 }
 
+/// How [`Fetcher::get`] starts its error for an address that answered HTTP 404 (the file is not there).
+pub const NOT_FOUND: &str = "HTTP 404 ";
+
+/// A download error: HTTP 404 ([`NOT_FOUND`]) means the release file is not published yet, anything else is a
+/// network error.
+fn download_error(file: &str, e: String) -> InstallError {
+    if e.starts_with(NOT_FOUND) {
+        InstallError::NotPublished {
+            file: file.to_string(),
+        }
+    } else {
+        InstallError::Network(e)
+    }
+}
+
 /// Gets one release asset. The real one is [`HttpsFetcher`]; tests inject a fake (no network in tests).
 pub trait Fetcher: Send + Sync {
-    /// The body at `url` (at most `max_bytes`).
+    /// The body at `url` (at most `max_bytes`). An address that answers HTTP 404 gives an error starting with
+    /// [`NOT_FOUND`].
     fn get(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, String>;
     /// The latest released version of `tool` (the release check).
     fn latest(&self, tool: &str) -> Result<String, String>;
@@ -304,6 +328,7 @@ impl Fetcher for HttpsFetcher {
                 continue;
             }
             if !status.is_success() {
+                // HTTP 404 reads "HTTP 404 for ...", which starts with NOT_FOUND.
                 return Err(format!("HTTP {} for {url}", status.as_u16()));
             }
             if let Some(len) = resp
@@ -405,7 +430,7 @@ fn prepare_inner(
     let sums_url = asset_url(tool, version, "SHA256SUMS");
     let sums = fetcher
         .get(&sums_url, MAX_SUMS_BYTES)
-        .map_err(InstallError::Network)?;
+        .map_err(|e| download_error("SHA256SUMS", e))?;
     log(
         "install_downloaded",
         json!({"tool": tool, "file": "SHA256SUMS", "url": sums_url, "bytes": sums.len(),
@@ -421,7 +446,7 @@ fn prepare_inner(
     let url = asset_url(tool, version, &file);
     let body = fetcher
         .get(&url, MAX_INSTALLER_BYTES)
-        .map_err(InstallError::Network)?;
+        .map_err(|e| download_error(&file, e))?;
     let actual = hash_bytes(&body, HashAlgo::Sha256);
     let installer = dir.join(&file);
     {
@@ -665,7 +690,11 @@ mod tests {
     impl Fetcher for Fake {
         fn get(&self, url: &str, max: u64) -> Result<Vec<u8>, String> {
             self.calls.lock().unwrap().push(url.to_string());
-            let b = self.files.get(url).cloned().ok_or("404")?;
+            let b = self
+                .files
+                .get(url)
+                .cloned()
+                .ok_or_else(|| format!("{NOT_FOUND}for {url}"))?;
             if b.len() as u64 > max {
                 return Err("too big".into());
             }
@@ -927,10 +956,35 @@ mod tests {
         fake.files.retain(|k, _| k.ends_with("SHA256SUMS"));
         let (r, e) = run(&fake, SignatureStatus::SignedRakvor, false, root.path());
         let err = r.unwrap_err();
-        assert!(matches!(err, InstallError::Network(_)));
+        assert!(matches!(err, InstallError::NotPublished { .. }));
         assert_eq!(err.exit_code(), 1);
         assert_eq!(downloads(root.path()), 0);
         assert_eq!(e.last().unwrap().0, "install_failed");
+        assert_eq!(e.last().unwrap().1["code"], "not_published");
+    }
+
+    /// HUB-QA-08: a release listed as the latest before its files are uploaded answers HTTP 404. That is said
+    /// plainly (not published yet, try again later), for SHA256SUMS and for the installer; other errors stay
+    /// network errors.
+    #[test]
+    fn release_files_not_published_yet_are_named_as_such() {
+        let root = tempfile::tempdir().unwrap();
+        let mut fake = Fake::new(&good_sums());
+        fake.files.clear();
+        let (r, e) = run(&fake, SignatureStatus::SignedRakvor, false, root.path());
+        assert_eq!(
+            r.unwrap_err(),
+            InstallError::NotPublished {
+                file: "SHA256SUMS".into()
+            }
+        );
+        let reason = e.last().unwrap().1["reason"].as_str().unwrap().to_string();
+        assert!(reason.contains("not published yet"), "{reason}");
+        assert!(reason.contains("try again"), "{reason}");
+        let err = download_error("x", "HTTP 500 for https://github.com/x".into());
+        assert!(matches!(err, InstallError::Network(_)));
+        let err = download_error("x", "cannot reach github.com: timeout".into());
+        assert!(matches!(err, InstallError::Network(_)));
     }
 
     #[test]

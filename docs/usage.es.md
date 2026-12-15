@@ -240,7 +240,14 @@ En una tarjeta no instalada el control de instalación se muestra siempre a plen
 esté atenuada: **Instalar la última** cuando la comprobación de versiones tiene la última versión; el mismo botón
 desactivado con *Comprobando la última versión…* mientras la comprobación sigue; el motivo y **Reintentar** (que
 vuelve a lanzar la comprobación) si falló; y una nota de que la instalación desde el hub está desactivada, con
-cómo volver a activarla, cuando la comprobación de versiones está desactivada.
+cómo volver a activarla, cuando la comprobación de versiones está desactivada. Mientras se hace la lista de
+herramientas (al arrancar) o se actualiza (tras una instalación), ninguna tarjeta ofrece instalar ni actualizar
+(una tarjeta aún desconocida dice *Buscando herramientas instaladas…*): hasta conocer la lista, una tarjeta podría
+ofrecer instalar una herramienta ya instalada, o actualizar a la versión recién instalada. La versión ya instalada
+(o una anterior) nunca se vuelve a instalar desde la aplicación de escritorio: se rechaza y se registra
+(`install_not_needed`), como hace `rv-hub install` sin `--reinstall`. Una versión que aparece antes de que se suban
+sus archivos responde HTTP 404: la instalación se detiene con `install_failed`, código `not_published`, y el
+mensaje dice que vuelva a intentarlo en unos minutos.
 
 ```mermaid
 flowchart TD
@@ -314,7 +321,7 @@ certificado de firma no se comprueba (como en toda comprobación de firma del hu
 | `TIMESTAMP_PENDING` | low | Ejecute `<tool> timestamp <run>/logs` (o `rv-hub timestamp` para una ejecución del hub) cuando haya conexión. |
 | `CROSSCHECK_UNAVAILABLE` | info | Instale la herramienta (firmada) en el equipo de verificación, o acepte que solo se aplica la comprobación del hub; indíquelo. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | El ejecutable de la herramienta cambió (o perdió su firma de Rakvor) después de descubrirse, así que no se ejecutó. Actualice la pestaña Herramientas (o vuelva a ejecutar la CLI, que descubre de nuevo), compruebe el nuevo ejecutable y vuelva a verificar. |
-| `RUN_LOG_INTACT` | info | El registro de la ejecución no ha cambiado. Lea también los demás códigos de la misma ejecución. |
+| `RUN_LOG_INTACT` | info | La verificación no encontró ninguna entrada editada, borrada o reordenada ni ninguna salida registrada modificada. Lea también los demás códigos de la misma ejecución. |
 
 El motivo de verificación cruzada "same verdict at chain level; this tool's verify-log does not check truncation
 against the case log" no es un problema: es la diferencia conocida entre herramientas (rv-hub#21), que solo se da para
