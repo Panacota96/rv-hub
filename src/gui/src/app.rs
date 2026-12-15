@@ -645,6 +645,8 @@ impl HubApp {
             );
         }
         ui.add_space(4.0);
+        let note = self.state.tr("audit_note");
+        let mut note_below = false;
         ui.horizontal(|ui| {
             for t in Tab::ALL {
                 let on = self.state.tab == t;
@@ -659,10 +661,23 @@ impl HubApp {
                     self.state.set_tab(t);
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(self.state.tr("audit_note"));
-            });
+            // Next to the tabs when it fits, else on its own line below them, so that it never covers the tab
+            // buttons at the minimum window size (HUB-QA-13).
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let note_w = ui
+                .ctx()
+                .fonts_mut(|f| f.layout_no_wrap(note.clone(), font, GREY).size().x);
+            if note_w + ui.spacing().item_spacing.x <= ui.available_width() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(&note);
+                });
+            } else {
+                note_below = true;
+            }
         });
+        if note_below {
+            ui.add(egui::Label::new(egui::RichText::new(&note).weak()).wrap());
+        }
         if let Some(n) = self.state.notice.clone() {
             // The text wraps in the width left by the dismiss button, so a long notice never widens the window
             // and the button stays visible (HUB-QA-06); the button is a word, not a symbol the bundled fonts may
