@@ -796,7 +796,8 @@ impl HubState {
 
     /// Where the evidence copies are now (shared by the Case tab's suggestions and the Verify tab's re-hash).
     pub fn evidence_dirs(&self) -> Vec<PathBuf> {
-        let d = self.verify.evidence_dir.trim();
+        // Unchanged: the value set_evidence_dir checked (a second trim could name another folder).
+        let d = self.verify.evidence_dir.as_str();
         if d.is_empty() {
             vec![]
         } else {

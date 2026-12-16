@@ -402,10 +402,11 @@ impl GuiState {
         let cfg = RunConfig {
             case_dir: PathBuf::from(self.case_dir.trim()),
             rehash: self.rehash,
-            evidence_dirs: if self.evidence_dir.trim().is_empty() {
+            // The stored value is the one set_evidence_dir normalised and checked: use it unchanged.
+            evidence_dirs: if self.evidence_dir.is_empty() {
                 vec![]
             } else {
-                vec![PathBuf::from(self.evidence_dir.trim())]
+                vec![PathBuf::from(&self.evidence_dir)]
             },
             crosscheck: if self.crosscheck {
                 CrossCheckMode::Auto
@@ -867,5 +868,18 @@ mod tests {
                 && log.contains("\"case_linked\"")
         );
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn the_worker_gets_the_checked_evidence_folder_unchanged() {
+        // set_evidence_dir checks a quoted path with its inner spaces kept; the run must use that same
+        // value, not a trimmed one that could name another folder (Codex review on #73).
+        let tmp = sample_copy("evidence-path");
+        let mut s = GuiState::default();
+        s.set_case_dir(&tmp.join("case").display().to_string());
+        s.set_rehash(true);
+        s.evidence_dir = " copies".into();
+        let cfg = s.to_config().unwrap();
+        assert_eq!(cfg.evidence_dirs, vec![PathBuf::from(" copies")]);
     }
 }
