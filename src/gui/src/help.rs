@@ -24,7 +24,8 @@ use eframe::egui;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::fs::{Metadata, symlink_metadata};
+use std::path::{Path, PathBuf};
 
 /// One documented field (or control) of a screen: its stable id and the `ui` key of the label the form shows.
 pub struct Field {
@@ -86,6 +87,7 @@ pub struct Help {
     screens: &'static [Screen],
     lang: String,
     open: bool,
+    guide_refused: bool,
     shown: usize,
     events: Vec<(String, Value)>,
     drawn: RefCell<BTreeSet<(String, String)>>,
@@ -107,6 +109,7 @@ impl Help {
             screens,
             lang: "en".into(),
             open: false,
+            guide_refused: false,
             shown: 0,
             events: vec![],
             drawn: RefCell::new(BTreeSet::new()),
@@ -117,6 +120,7 @@ impl Help {
     pub fn set_lang(&mut self, lang: &str) {
         if self.lang != lang {
             self.lang = lang.to_string();
+            self.guide_refused = false;
         }
     }
 
@@ -140,6 +144,7 @@ impl Help {
     pub fn open(&mut self, screen: &str) {
         self.shown = self.index(screen);
         self.open = true;
+        self.guide_refused = false;
         let s = self.shown_screen();
         self.events
             .push(("ui_help_opened".into(), json!({"screen": s})));
@@ -235,13 +240,20 @@ impl Help {
         }
     }
 
-    /// Where the full guide of the interface language is: `<install folder>/docs/<guide_file>`.
-    fn guide_path(&self) -> PathBuf {
-        let dir = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-            .unwrap_or_default();
-        dir.join("docs").join(self.panel("guide_file"))
+    fn open_guide(&mut self, exe_dir: Option<&Path>, guide_file: &str, open: impl FnOnce(&Path)) {
+        let guide = checked_guide(exe_dir, guide_file);
+        self.guide_refused = guide.is_none();
+        let path = exe_dir.map(|dir| dir.join("docs").join(guide_file));
+        self.events.push((
+            "ui_help_guide_opened".into(),
+            json!({
+                "path": path.map(|p| p.display().to_string()),
+                "result": if self.guide_refused { "refused" } else { "opened" },
+            }),
+        ));
+        if let Some(guide) = guide {
+            open(&guide);
+        }
     }
 
     /// Draws the panel (a window over the form) when it is open. **Close** or Escape closes it.
@@ -258,7 +270,11 @@ impl Help {
         let height = (area.height() - 120.0).max(240.0);
         let mut close = false;
         let mut chosen = None;
-        let mut guide = None;
+        let mut open_guide = false;
+        let exe = std::env::current_exe().ok();
+        let exe_dir = exe.as_deref().and_then(Path::parent);
+        let guide_file = self.panel("guide_file");
+        let guide = exe_dir.map(|dir| dir.join("docs").join(&guide_file));
         let title = self.panel("title");
         egui::Window::new(title)
             .id(egui::Id::unique("rakvor-help-panel"))
@@ -280,7 +296,9 @@ impl Help {
                 egui::ScrollArea::vertical()
                     .max_height(height - 70.0)
                     .auto_shrink([false, false])
-                    .show(ui, |ui| guide = self.body(ui, width - 40.0));
+                    .show(ui, |ui| {
+                        open_guide = self.body(ui, width - 40.0, guide.as_deref())
+                    });
                 ui.separator();
                 ui.horizontal(|ui| {
                     close = ui
@@ -298,21 +316,19 @@ impl Help {
                 json!({"screen": self.shown_screen()}),
             ));
         }
-        if let Some(p) = guide {
-            self.events.push((
-                "ui_help_guide_opened".into(),
-                json!({"path": p.display().to_string()}),
-            ));
-            open_path(&p);
+        if open_guide {
+            self.open_guide(exe_dir, &guide_file, open_path);
         }
         if close {
             self.close();
         }
     }
 
-    /// The shown screen's purpose, steps, field table, outputs and guide. Returns the guide to open, if clicked.
-    fn body(&self, ui: &mut egui::Ui, width: f32) -> Option<PathBuf> {
-        let screen = self.screens.get(self.shown)?;
+    /// The shown screen's purpose, steps, field table, outputs and guide. Returns true if Open was clicked.
+    fn body(&self, ui: &mut egui::Ui, width: f32, guide: Option<&Path>) -> bool {
+        let Some(screen) = self.screens.get(self.shown) else {
+            return false;
+        };
         let h = &self.root()["help"][screen.id];
         let heading = |ui: &mut egui::Ui, t: String| {
             ui.add_space(6.0);
@@ -373,18 +389,17 @@ impl Help {
         ui.add_space(4.0);
         ui.add(egui::Label::new(egui::RichText::new(self.panel("read_only")).italics()).wrap());
         heading(ui, self.panel("guide"));
-        let path = self.guide_path();
-        ui.add(
-            egui::Label::new(egui::RichText::new(path.display().to_string()).monospace()).wrap(),
-        );
-        if path.is_file() {
-            if ui.button(self.panel("guide_open")).clicked() {
-                return Some(path);
-            }
-        } else {
+        if let Some(path) = guide {
+            ui.add(
+                egui::Label::new(egui::RichText::new(path.display().to_string()).monospace())
+                    .wrap(),
+            );
+        }
+        let present = guide.is_some_and(|path| symlink_metadata(path).is_ok());
+        if !present || self.guide_refused {
             ui.weak(self.panel("guide_missing"));
         }
-        None
+        present && ui.button(self.panel("guide_open")).clicked()
     }
 
     /// "Required", "Optional (default: ...)" or "Button".
@@ -404,7 +419,40 @@ impl Help {
     }
 }
 
-fn open_path(p: &std::path::Path) {
+fn checked_guide(exe_dir: Option<&Path>, guide_file: &str) -> Option<PathBuf> {
+    let exe_dir = exe_dir.filter(|p| p.is_absolute())?.canonicalize().ok()?;
+    let docs = exe_dir.join("docs");
+    // A redirected docs directory would move the containment boundary itself.
+    let metadata = symlink_metadata(&docs).ok()?;
+    if !metadata.is_dir() || is_redirect(&metadata) {
+        return None;
+    }
+    let docs = docs.canonicalize().ok()?;
+    if docs.parent() != Some(exe_dir.as_path()) {
+        return None;
+    }
+    let guide = docs.join(guide_file);
+    let metadata = symlink_metadata(&guide).ok()?;
+    if !metadata.is_file() || is_redirect(&metadata) {
+        return None;
+    }
+    let guide = guide.canonicalize().ok()?;
+    guide.starts_with(&docs).then_some(guide)
+}
+
+fn is_redirect(metadata: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    metadata.file_type().is_symlink()
+}
+
+fn open_path(p: &Path) {
     #[cfg(windows)]
     let _ = std::process::Command::new("explorer").arg(p).spawn();
     #[cfg(target_os = "macos")]
@@ -527,12 +575,98 @@ pub fn problems(catalog: Catalog, screens: &[Screen], langs: &[&str]) -> Vec<Str
     out
 }
 
+// Comments are replaced by spaces. Skip over literals so comment markers inside them are kept.
+fn without_rust_comments(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let (mut i, mut kept) = (0, 0);
+    while i < bytes.len() {
+        let start = i;
+        match &bytes[i..] {
+            [b'/', b'/', ..] => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            [b'/', b'*', ..] => {
+                i += 2;
+                let mut depth = 1;
+                while i < bytes.len() && depth > 0 {
+                    match &bytes[i..] {
+                        [b'/', b'*', ..] => {
+                            depth += 1;
+                            i += 2;
+                        }
+                        [b'*', b'/', ..] => {
+                            depth -= 1;
+                            i += 2;
+                        }
+                        _ => i += 1,
+                    }
+                }
+            }
+            [b'"', ..] => {
+                i = rust_string_end(bytes, i + 1, None);
+                continue;
+            }
+            [b'r', b'"' | b'#', ..] => {
+                let hashes = bytes[i + 1..].iter().take_while(|&&b| b == b'#').count();
+                i += 1 + hashes;
+                if bytes.get(i) == Some(&b'"') {
+                    i = rust_string_end(bytes, i + 1, Some(hashes));
+                }
+                continue;
+            }
+            // A double quote can also occur in a character literal. Longer escapes contain neither
+            // double quotes nor comment delimiters, and a lifetime must not open a literal.
+            [b'\'', b'"', b'\'', ..] | [b'\'', b'\\', b'"', b'\'', ..] => {
+                i += if bytes[i + 1] == b'\\' { 4 } else { 3 };
+                continue;
+            }
+            _ => {
+                i += 1;
+                continue;
+            }
+        }
+        out.push_str(&src[kept..start]);
+        out.push(' ');
+        kept = i;
+    }
+    out.push_str(&src[kept..]);
+    out
+}
+
+fn rust_string_end(bytes: &[u8], mut i: usize, raw_hashes: Option<usize>) -> usize {
+    while i < bytes.len() {
+        match (bytes[i], raw_hashes) {
+            (b'\\', None) => i += 2,
+            (b'"', None) => return i + 1,
+            (b'"', Some(hashes))
+                if bytes
+                    .get(i + 1..i + 1 + hashes)
+                    .is_some_and(|suffix| suffix.iter().all(|&b| b == b'#')) =>
+            {
+                return i + 1 + hashes;
+            }
+            _ => i += 1,
+        }
+    }
+    bytes.len()
+}
+
 /// The (screen, id) pairs of every `field_tip(..., "screen", "id")` and `field_label("screen", "id")` call in a
-/// piece of source (whitespace ignored).
+/// piece of source (comments and whitespace ignored).
 pub fn source_fields(src: &str) -> Vec<(String, String)> {
-    let s: String = src.chars().filter(|c| !c.is_whitespace()).collect();
+    source_fields_for(src, &[".field_tip(", ".field_label("])
+}
+
+fn source_fields_for(src: &str, calls: &[&str]) -> Vec<(String, String)> {
+    let s: String = without_rust_comments(src)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     let mut out = vec![];
-    for call in [".field_tip(", ".field_label("] {
+    for &call in calls {
         for (i, _) in s.match_indices(call) {
             let rest = &s[i + call.len()..];
             let mut depth = 0;
@@ -564,10 +698,7 @@ pub fn source_problems(screens: &[Screen], sources: &[&str]) -> Vec<String> {
     let used: Vec<(String, String)> = sources.iter().flat_map(|s| source_fields(s)).collect();
     let tips: BTreeSet<(String, String)> = sources
         .iter()
-        .flat_map(|s| {
-            let only_tips = s.replace(".field_label(", ".field_label_(");
-            source_fields(&only_tips)
-        })
+        .flat_map(|s| source_fields_for(s, &[".field_tip("]))
         .collect();
     let mut out = vec![];
     for (s, id) in &used {
@@ -658,4 +789,102 @@ pub fn replace_block(doc: &str, block: &str) -> Option<String> {
     let b = doc.find(BEGIN)?;
     let e = doc[b..].find(END)? + b;
     Some(format!("{}{}\n\n{}{}", &doc[..b], BEGIN, block, &doc[e..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_a_regular_guide_inside_docs() {
+        let bundle = tempfile::tempdir().unwrap();
+        let docs = bundle.path().join("docs");
+        std::fs::create_dir(&docs).unwrap();
+        std::fs::write(docs.join("guide.md"), "guide").unwrap();
+        let mut help = Help::new(|_| &Value::Null, &[]);
+        let mut opened = None;
+        help.open_guide(Some(bundle.path()), "guide.md", |p| {
+            opened = Some(p.to_path_buf());
+        });
+        assert_eq!(opened, Some(docs.join("guide.md").canonicalize().unwrap()));
+        assert_eq!(help.take_events()[0].1["result"], "opened");
+    }
+
+    #[test]
+    fn refuses_a_guide_resolving_outside_docs() {
+        let bundle = tempfile::tempdir().unwrap();
+        std::fs::create_dir(bundle.path().join("docs")).unwrap();
+        std::fs::write(bundle.path().join("outside.md"), "outside").unwrap();
+        let mut help = Help::new(|_| &Value::Null, &[]);
+        help.open_guide(Some(bundle.path()), "../outside.md", |_| {
+            panic!("opened a guide outside docs");
+        });
+        assert_eq!(help.take_events()[0].1["result"], "refused");
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn refuses_a_redirected_docs_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let bundle = root.path().join("bundle");
+        let outside = root.path().join("outside");
+        std::fs::create_dir(&bundle).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("guide.md"), "outside").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, bundle.join("docs")).unwrap();
+        #[cfg(windows)]
+        {
+            let result = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(bundle.join("docs"))
+                .arg(&outside)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+        }
+        let mut help = Help::new(|_| &Value::Null, &[]);
+        help.open_guide(Some(&bundle), "guide.md", |_| {
+            panic!("opened a guide through redirected docs");
+        });
+        assert_eq!(help.take_events()[0].1["result"], "refused");
+    }
+
+    #[test]
+    fn refuses_a_guide_when_the_executable_path_is_unavailable() {
+        let mut help = Help::new(|_| &Value::Null, &[]);
+        help.open_guide(None, "guide.md", |_| {
+            panic!("opened without an executable path")
+        });
+        let (action, details) = help.take_events().pop().unwrap();
+        assert_eq!(action, "ui_help_guide_opened");
+        assert_eq!(details["result"], "refused");
+        assert!(details["path"].is_null());
+    }
+
+    #[test]
+    fn source_fields_ignores_line_and_nested_block_comments() {
+        let src = r#"
+            // help.field_tip(response, "verify", "line");
+            /* help.field_tip(response, "verify", "block");
+               /* " */ help.field_tip(response, "verify", "after_nested");
+            */
+            help.field_tip(response, /* explain screen */ "verify", "live");
+        "#;
+        assert_eq!(source_fields(src), [("verify".into(), "live".into())]);
+    }
+
+    #[test]
+    fn source_fields_keeps_strings_with_comment_markers() {
+        let literals = r###"
+            let quote = '"';
+            let url = "https://example.test/\"/*";
+            let raw = r"https://example.test/*";
+            let raw_with_quotes = r##"https://example.test/"# /*"##;
+        "###;
+        assert_eq!(without_rust_comments(literals), literals);
+        let src =
+            format!(r#"{literals} /* remove this */ help.field_tip(response, "verify", "live");"#);
+        assert_eq!(source_fields(&src), [("verify".into(), "live".into())]);
+    }
 }

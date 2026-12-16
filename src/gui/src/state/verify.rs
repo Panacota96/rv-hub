@@ -224,15 +224,19 @@ impl GuiState {
         }
     }
 
-    pub fn set_evidence_dir(&mut self, path: &str) {
-        let path = path.trim().trim_matches('"').to_string();
+    pub fn set_evidence_dir(&mut self, path: &str) -> Result<(), String> {
+        let path = path.trim().trim_matches('"');
+        if !path.is_empty() && !Path::new(path).is_dir() {
+            return Err(self.tr("case_not_folder").replace("%{path}", path));
+        }
         if self.evidence_dir != path {
-            self.evidence_dir = path.clone();
+            self.evidence_dir = path.to_string();
             self.note(
                 "ui_evidence_dir_changed",
                 json!({"path": if path.is_empty() { Value::Null } else { json!(path) }}),
             );
         }
+        Ok(())
     }
 
     pub fn set_tsa_ca(&mut self, path: &str) {
@@ -723,11 +727,12 @@ mod tests {
         s.set_lang("es");
         s.set_rehash(true);
         s.set_crosscheck(false);
-        s.set_evidence_dir("E:\\copies");
+        let copies = tempfile::tempdir().unwrap();
+        s.set_evidence_dir(copies.path().to_str().unwrap()).unwrap();
         let cfg = s.to_config().unwrap();
         assert_eq!(cfg.case_dir, tmp.join("case"));
         assert!(cfg.rehash && cfg.crosscheck == CrossCheckMode::Off);
-        assert_eq!(cfg.evidence_dirs, vec![PathBuf::from("E:\\copies")]);
+        assert_eq!(cfg.evidence_dirs, vec![copies.path().to_path_buf()]);
         assert_eq!(cfg.frontend, "gui");
         let actions: Vec<&str> = cfg.preamble.iter().map(|(a, _)| a.as_str()).collect();
         assert_eq!(

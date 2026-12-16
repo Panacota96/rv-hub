@@ -799,7 +799,7 @@
           "input": "A folder path or Browse... (enabled when the re-hash is ticked).",
           "required": "no",
           "default": "empty (the registered paths)",
-          "validation": "A folder that does not exist is refused."
+          "validation": "Verification cannot start if the path does not point to an existing folder. The typed path stays in the field so you can correct it."
         },
         "crosscheck": {
           "meaning": "Asks each run's own tool (installed and Rakvor-signed) to verify its logs too, and reports when it disagrees.",

@@ -227,33 +227,43 @@ impl HubApp {
         self.sync_option_entries();
     }
 
-    /// Applies (and so audits) text still being edited in the option fields. Called before the tab changes and
-    /// before a verification starts: a field that is no longer drawn never sees its focus loss.
-    fn commit_entries(&mut self) {
-        let norm = |t: &str| t.trim().trim_matches('"').to_string();
-        let v = &self.state.verify;
-        let (case_ev, verify_ev, tsa) = (
-            norm(&self.case_evidence_entry),
-            norm(&self.verify_evidence_entry),
-            norm(&self.tsa_ca_entry),
-        );
-        if case_ev != v.evidence_dir {
-            self.state.set_evidence_dir(&case_ev);
-        } else if verify_ev != v.evidence_dir {
-            self.state.verify.set_evidence_dir(&verify_ev);
+    /// Applies pending option edits before switching tabs or starting a verification. Returns false if
+    /// the Verify evidence folder was refused.
+    fn commit_entries(&mut self) -> bool {
+        if self.case_evidence_entry.trim().trim_matches('"') != self.state.verify.evidence_dir {
+            self.commit_case_evidence_entry();
         }
-        if tsa != self.state.verify.tsa_ca {
-            self.state.verify.set_tsa_ca(&tsa);
-        }
+        let evidence_ok = self.commit_verify_evidence_entry();
+        self.state.verify.set_tsa_ca(&self.tsa_ca_entry);
         self.state.verify.set_sign_cert(&self.sign_cert_entry);
         self.sign_cert_entry = self.state.verify.sign_cert.clone();
         self.sync_option_entries();
+        evidence_ok
     }
 
-    /// Refreshes evidence and TSA CA fields while preserving any pending signing certificate edit.
+    fn commit_case_evidence_entry(&mut self) {
+        if self.state.set_evidence_dir(&self.case_evidence_entry) {
+            self.verify_evidence_entry
+                .clone_from(&self.state.verify.evidence_dir);
+        }
+        self.case_evidence_entry
+            .clone_from(&self.state.verify.evidence_dir);
+    }
+
+    fn commit_verify_evidence_entry(&mut self) -> bool {
+        if !self.state.apply_evidence_dir(&self.verify_evidence_entry) {
+            return false;
+        }
+        self.verify_evidence_entry
+            .clone_from(&self.state.verify.evidence_dir);
+        self.case_evidence_entry
+            .clone_from(&self.state.verify.evidence_dir);
+        true
+    }
+
+    /// Refreshes the Case evidence and TSA CA fields while preserving pending Verify edits.
     fn sync_option_entries(&mut self) {
         self.case_evidence_entry = self.state.verify.evidence_dir.clone();
-        self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
         self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
     }
 
@@ -440,7 +450,9 @@ impl HubApp {
     }
 
     fn start_verify(&mut self, ctx: &egui::Context) {
-        self.commit_entries();
+        if !self.commit_entries() {
+            return;
+        }
         let cfg: RunConfig = match self.state.verify_config() {
             Ok(c) => c,
             Err(e) => {
@@ -1525,16 +1537,14 @@ impl HubApp {
                 self.case_evidence_entry = self.state.verify.evidence_dir.clone();
             }
             if r.lost_focus() {
-                let entry = self.case_evidence_entry.clone();
-                self.state.set_evidence_dir(&entry);
-                self.sync_option_entries();
+                self.commit_case_evidence_entry();
             }
             #[cfg(windows)]
             if ui.button(self.state.tr("browse")).clicked()
                 && let Some(p) = rfd::FileDialog::new().pick_folder()
             {
-                self.state.set_evidence_dir(&p.display().to_string());
-                self.sync_option_entries();
+                self.case_evidence_entry = p.display().to_string();
+                self.commit_case_evidence_entry();
             }
         });
     }
@@ -1719,20 +1729,15 @@ impl HubApp {
                             .desired_width(300.0),
                     );
                     let r = self.help.field_tip(r, "verify", "evidence_dir");
-                    if !r.has_focus() && !r.lost_focus() {
-                        self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
-                    }
                     if r.lost_focus() {
-                        let entry = self.verify_evidence_entry.clone();
-                        self.state.verify.set_evidence_dir(&entry);
-                        self.sync_option_entries();
+                        self.commit_verify_evidence_entry();
                     }
                     #[cfg(windows)]
                     if ui.button(self.state.tr("browse")).clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
-                        self.state.verify.set_evidence_dir(&p.display().to_string());
-                        self.sync_option_entries();
+                        self.verify_evidence_entry = p.display().to_string();
+                        self.commit_verify_evidence_entry();
                     }
                 });
             });
@@ -2262,6 +2267,37 @@ mod tests {
         let n = a.state.verify.ui_actions.len();
         a.commit_entries();
         assert_eq!(a.state.verify.ui_actions.len(), n);
+    }
+
+    #[test]
+    fn start_refuses_an_invalid_verify_evidence_folder_and_keeps_the_edit() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("evidence.txt");
+        std::fs::write(&file, "evidence").unwrap();
+        let mut a = app(d.path());
+        a.state.set_tab(Tab::Verify);
+        a.state.verify.set_case_dir(d.path().to_str().unwrap());
+        a.state.verify.set_rehash(true);
+
+        for path in [d.path().join("missing"), file] {
+            let path = path.to_str().unwrap();
+            let typed = format!("\"{path}\"");
+            a.verify_evidence_entry.clone_from(&typed);
+            a.start_verify(&egui::Context::default());
+
+            assert!(!a.state.verify.is_running());
+            assert!(a.rx.is_none());
+            assert_eq!(a.verify_evidence_entry, typed);
+            assert!(a.state.verify.evidence_dir.is_empty());
+            assert_eq!(
+                a.state.notice.as_ref().unwrap().text,
+                format!("Not a folder: {path}")
+            );
+            let (action, details) = a.state.audit_trail.last().unwrap();
+            assert_eq!(action, "ui_evidence_dir_refused");
+            assert_eq!(details["path"], path);
+        }
+        assert!(!a.state.audited_actions().contains(&"ui_verify_started"));
     }
 
     #[test]
