@@ -450,7 +450,9 @@ impl HubApp {
     }
 
     fn start_verify(&mut self, ctx: &egui::Context) {
-        if !self.commit_entries() {
+        // A bad evidence folder blocks the start only when the re-hash uses it: with the re-hash off
+        // the field is disabled and the run never reads it (Codex review on #73).
+        if !self.commit_entries() && self.state.verify.rehash {
             return;
         }
         let cfg: RunConfig = match self.state.verify_config() {
@@ -2298,6 +2300,29 @@ mod tests {
             assert_eq!(details["path"], path);
         }
         assert!(!a.state.audited_actions().contains(&"ui_verify_started"));
+    }
+
+    #[test]
+    fn a_bad_evidence_folder_does_not_block_a_start_without_the_re_hash() {
+        // The folder is not a case, so the start stops at the case check: reaching it proves the
+        // disabled evidence field no longer blocks the start (no worker runs in this test).
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        a.state.set_tab(Tab::Verify);
+        a.state.verify.set_case_dir(d.path().to_str().unwrap());
+        a.state.verify.set_rehash(true);
+        let typed = d.path().join("missing").to_str().unwrap().to_string();
+        a.verify_evidence_entry.clone_from(&typed);
+        a.state.verify.set_rehash(false);
+        a.start_verify(&egui::Context::default());
+
+        let notice = &a.state.notice.as_ref().unwrap().text;
+        assert!(
+            notice.ends_with("is not a case folder (no case.json)"),
+            "{notice}"
+        );
+        assert!(a.state.verify.evidence_dir.is_empty());
+        assert_eq!(a.verify_evidence_entry, typed);
     }
 
     #[test]

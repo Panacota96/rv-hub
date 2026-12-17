@@ -799,7 +799,7 @@
           "input": "Una ruta de carpeta o Examinar... (activo cuando el recálculo está marcado).",
           "required": "no",
           "default": "vacío (las rutas registradas)",
-          "validation": "La verificación no puede iniciarse si la ruta no apunta a una carpeta existente. La ruta introducida permanece en el campo para que pueda corregirla."
+          "validation": "Con el recálculo marcado, la verificación no puede iniciarse si la ruta no apunta a una carpeta existente. La ruta introducida permanece en el campo para que pueda corregirla."
         },
         "crosscheck": {
           "meaning": "Pide a la herramienta de cada ejecución (instalada y firmada por Rakvor) que verifique también sus registros, e informa si no coincide.",

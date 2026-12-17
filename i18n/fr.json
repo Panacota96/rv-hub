@@ -799,7 +799,7 @@
           "input": "Un chemin de dossier ou Parcourir... (actif quand le nouveau hachage est coché).",
           "required": "no",
           "default": "vide (les chemins enregistrés)",
-          "validation": "La vérification ne peut pas démarrer si le chemin ne désigne pas un dossier existant. Le chemin saisi reste dans le champ pour que vous puissiez le corriger."
+          "validation": "Avec le nouveau hachage coché, la vérification ne peut pas démarrer si le chemin ne désigne pas un dossier existant. Le chemin saisi reste dans le champ pour que vous puissiez le corriger."
         },
         "crosscheck": {
           "meaning": "Demande à l'outil de chaque exécution (installé et signé par Rakvor) de vérifier aussi ses journaux, et signale un désaccord.",
