@@ -437,7 +437,21 @@ fn checked_guide(exe_dir: Option<&Path>, guide_file: &str) -> Option<PathBuf> {
         return None;
     }
     let guide = guide.canonicalize().ok()?;
-    guide.starts_with(&docs).then_some(guide)
+    guide.starts_with(&docs).then(|| plain_path(&guide))
+}
+
+// Windows viewers may refuse the verbatim paths returned by canonicalize.
+fn plain_path(p: &Path) -> PathBuf {
+    let Some(rest) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) else {
+        return p.to_path_buf();
+    };
+    if let Some(unc) = rest.strip_prefix(r"UNC\") {
+        return PathBuf::from(format!(r"\\{unc}"));
+    }
+    match rest.as_bytes() {
+        [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic() => PathBuf::from(rest),
+        _ => p.to_path_buf(),
+    }
 }
 
 fn is_redirect(metadata: &Metadata) -> bool {
@@ -796,6 +810,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plain_path_converts_verbatim_drive_and_unc_paths() {
+        assert_eq!(plain_path(Path::new(r"\\?\C:\x")), Path::new(r"C:\x"));
+        assert_eq!(
+            plain_path(Path::new(r"\\?\UNC\server\share\x")),
+            Path::new(r"\\server\share\x")
+        );
+    }
+
+    #[test]
+    fn plain_path_keeps_other_paths() {
+        for path in [
+            r"C:\docs\guide.html",
+            "/docs/guide.html",
+            r"\\?\Volume{abc}\x",
+        ] {
+            assert_eq!(plain_path(Path::new(path)), Path::new(path));
+        }
+    }
+
+    #[test]
     fn opens_a_regular_guide_inside_docs() {
         let bundle = tempfile::tempdir().unwrap();
         let docs = bundle.path().join("docs");
@@ -806,7 +840,8 @@ mod tests {
         help.open_guide(Some(bundle.path()), "guide.md", |p| {
             opened = Some(p.to_path_buf());
         });
-        assert_eq!(opened, Some(docs.join("guide.md").canonicalize().unwrap()));
+        let guide = docs.join("guide.md").canonicalize().unwrap();
+        assert_eq!(opened, Some(plain_path(&guide)));
         assert_eq!(help.take_events()[0].1["result"], "opened");
     }
 
