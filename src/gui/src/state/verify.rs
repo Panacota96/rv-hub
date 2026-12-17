@@ -224,15 +224,19 @@ impl GuiState {
         }
     }
 
-    pub fn set_evidence_dir(&mut self, path: &str) {
-        let path = path.trim().trim_matches('"').to_string();
+    pub fn set_evidence_dir(&mut self, path: &str) -> Result<(), String> {
+        let path = path.trim().trim_matches('"');
+        if !path.is_empty() && !Path::new(path).is_dir() {
+            return Err(self.tr("case_not_folder").replace("%{path}", path));
+        }
         if self.evidence_dir != path {
-            self.evidence_dir = path.clone();
+            self.evidence_dir = path.to_string();
             self.note(
                 "ui_evidence_dir_changed",
                 json!({"path": if path.is_empty() { Value::Null } else { json!(path) }}),
             );
         }
+        Ok(())
     }
 
     pub fn set_tsa_ca(&mut self, path: &str) {
@@ -398,10 +402,11 @@ impl GuiState {
         let cfg = RunConfig {
             case_dir: PathBuf::from(self.case_dir.trim()),
             rehash: self.rehash,
-            evidence_dirs: if self.evidence_dir.trim().is_empty() {
+            // The stored value is the one set_evidence_dir normalised and checked: use it unchanged.
+            evidence_dirs: if self.evidence_dir.is_empty() {
                 vec![]
             } else {
-                vec![PathBuf::from(self.evidence_dir.trim())]
+                vec![PathBuf::from(&self.evidence_dir)]
             },
             crosscheck: if self.crosscheck {
                 CrossCheckMode::Auto
@@ -723,11 +728,12 @@ mod tests {
         s.set_lang("es");
         s.set_rehash(true);
         s.set_crosscheck(false);
-        s.set_evidence_dir("E:\\copies");
+        let copies = tempfile::tempdir().unwrap();
+        s.set_evidence_dir(copies.path().to_str().unwrap()).unwrap();
         let cfg = s.to_config().unwrap();
         assert_eq!(cfg.case_dir, tmp.join("case"));
         assert!(cfg.rehash && cfg.crosscheck == CrossCheckMode::Off);
-        assert_eq!(cfg.evidence_dirs, vec![PathBuf::from("E:\\copies")]);
+        assert_eq!(cfg.evidence_dirs, vec![copies.path().to_path_buf()]);
         assert_eq!(cfg.frontend, "gui");
         let actions: Vec<&str> = cfg.preamble.iter().map(|(a, _)| a.as_str()).collect();
         assert_eq!(
@@ -862,5 +868,18 @@ mod tests {
                 && log.contains("\"case_linked\"")
         );
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn the_worker_gets_the_checked_evidence_folder_unchanged() {
+        // set_evidence_dir checks a quoted path with its inner spaces kept; the run must use that same
+        // value, not a trimmed one that could name another folder (Codex review on #73).
+        let tmp = sample_copy("evidence-path");
+        let mut s = GuiState::default();
+        s.set_case_dir(&tmp.join("case").display().to_string());
+        s.set_rehash(true);
+        s.evidence_dir = " copies".into();
+        let cfg = s.to_config().unwrap();
+        assert_eq!(cfg.evidence_dirs, vec![PathBuf::from(" copies")]);
     }
 }

@@ -796,7 +796,8 @@ impl HubState {
 
     /// Where the evidence copies are now (shared by the Case tab's suggestions and the Verify tab's re-hash).
     pub fn evidence_dirs(&self) -> Vec<PathBuf> {
-        let d = self.verify.evidence_dir.trim();
+        // Unchanged: the value set_evidence_dir checked (a second trim could name another folder).
+        let d = self.verify.evidence_dir.as_str();
         if d.is_empty() {
             vec![]
         } else {
@@ -808,20 +809,28 @@ impl HubState {
     /// suggestions are re-read with it. An empty text clears it; a folder that does not exist is refused.
     pub fn set_evidence_dir(&mut self, text: &str) -> bool {
         let text = text.trim().trim_matches('"');
-        if !text.is_empty() && !Path::new(text).is_dir() {
-            self.warn(self.trf("case_not_folder", &[("path", text)]));
-            return false;
-        }
-        if self.verify.evidence_dir == text {
+        let changed = self.verify.evidence_dir != text;
+        if !self.apply_evidence_dir(text) || !changed {
             return false;
         }
         self.audit(
             "ui_case_evidence_dir_changed",
             json!({"path": if text.is_empty() { Value::Null } else { json!(text) }}),
         );
-        self.verify.set_evidence_dir(text);
         if let Some(dir) = self.case_dir() {
             self.case = Some(CaseModel::load(&dir, &self.tools, &self.evidence_dirs()));
+        }
+        true
+    }
+
+    pub(crate) fn apply_evidence_dir(&mut self, text: &str) -> bool {
+        if let Err(message) = self.verify.set_evidence_dir(text) {
+            self.audit(
+                "ui_evidence_dir_refused",
+                json!({"path": text.trim().trim_matches('"')}),
+            );
+            self.warn(message);
+            return false;
         }
         true
     }
@@ -1748,9 +1757,10 @@ mod tests {
         let mut s = hub(d.path());
         s.open_case(&case.display().to_string());
         assert!(s.evidence_dirs().is_empty());
-        // A folder that does not exist is refused, not audited, and nothing changes.
+        // A folder that does not exist is refused and logged without changing the configured folder.
         assert!(!s.set_evidence_dir(&d.path().join("nowhere").display().to_string()));
         assert!(s.verify.evidence_dir.is_empty());
+        assert_eq!(s.audited_actions().last(), Some(&"ui_evidence_dir_refused"));
         let copies = d.path().join("copies");
         std::fs::create_dir(&copies).unwrap();
         let before = s.case.as_ref().map(|c| c.view.dir.clone());
@@ -1880,7 +1890,9 @@ mod tests {
         s.apply_discovery(tools.clone());
         s.open_case(&case.display().to_string());
         s.verify.set_rehash(true);
-        s.verify.set_evidence_dir("E:\\copies");
+        s.verify
+            .set_evidence_dir(d.path().to_str().unwrap())
+            .unwrap();
         s.verify.set_crosscheck(false);
         s.verify.toggle_algo(rv_hub_core::HashAlgo::Blake3).unwrap();
         s.verify.set_lang("all");
@@ -1889,7 +1901,7 @@ mod tests {
         let cfg = s.verify_config().unwrap();
         assert_eq!(cfg.case_dir, case);
         assert!(cfg.rehash);
-        assert_eq!(cfg.evidence_dirs, vec![PathBuf::from("E:\\copies")]);
+        assert_eq!(cfg.evidence_dirs, vec![d.path().to_path_buf()]);
         assert_eq!(cfg.crosscheck, rv_hub_core::CrossCheckMode::Off);
         assert_eq!(
             cfg.algorithms,

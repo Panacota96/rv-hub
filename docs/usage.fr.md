@@ -325,7 +325,7 @@ décompresse lui-même.
 | `TIMESTAMP_PENDING` | low | Lancez `<tool> timestamp <run>/logs` (ou `rv-hub timestamp` pour une exécution du hub) une fois en ligne. |
 | `CROSSCHECK_UNAVAILABLE` | info | Installez l'outil (signé) sur le poste de vérification, ou acceptez que seul le contrôle du hub s'applique ; indiquez-le. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | L'exécutable de l'outil a changé (ou perdu sa signature Rakvor) après sa découverte, il n'a donc pas été lancé. Actualisez l'onglet Outils (ou relancez la CLI, qui redécouvre), contrôlez le nouvel exécutable et vérifiez de nouveau. |
-| `RUN_LOG_INTACT` | info | La trace de l'exécution est inchangée. Lisez aussi les autres codes de la même exécution. |
+| `RUN_LOG_INTACT` | info | La vérification n'a trouvé aucune entrée modifiée, supprimée ou réordonnée ni aucune sortie enregistrée modifiée. Lisez aussi les autres codes de la même exécution. |
 
 La raison de contrôle croisé « same verdict at chain level; this tool's verify-log does not check truncation against
 the case log » n'est pas un problème : c'est la différence connue entre outils (rv-hub#21), donnée seulement pour

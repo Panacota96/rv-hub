@@ -574,7 +574,7 @@ FILES WRITTEN:
   No case folder is written by RV Hub; the launched tool writes its own run as usual.
 
 FORENSIC NOTES:
-  - The session log proves which executable (SHA-256) was started on which case, when and by
+  - The session log records which executable (SHA-256) was started on which case, when and by
     whom, and whether an untrusted build was knowingly used.
   - --yes-untrusted is for developer builds only: reports of a run made with an untrusted
     build should say so.

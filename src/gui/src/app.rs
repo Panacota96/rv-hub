@@ -2,6 +2,7 @@
 //! threads). Rakvor dark theme; three tabs (Tools, Case, Verify); interface language EN/ES/FR switchable at any
 //! time (texts from i18n "ui").
 
+use crate::help::Help;
 use crate::state::{
     Badge, CaseModel, HubState, InstallButton, LaunchEnv, LaunchTarget, Phase, ReleaseCheck, Tab,
     Tone, ToolCard, install_control, status_key,
@@ -102,6 +103,8 @@ pub struct HubApp {
     /// The install running on a worker thread (tool, version) and its messages.
     installing: Option<(String, String)>,
     install_rx: Option<Receiver<InstallMsg>>,
+    /// The "How to use" panel (help.rs) over the registry help_fields::SCREENS.
+    help: Help,
 }
 
 /// Applies the Rakvor dark theme.
@@ -175,6 +178,10 @@ impl HubApp {
             release_off: rv_hub_core::update::disabled(),
             installing: None,
             install_rx: None,
+            help: Help::new(
+                |l| rv_hub_core::i18n::catalog(l).root(),
+                crate::help_fields::SCREENS,
+            ),
         };
         if !app.state.discovered {
             app.state.discovering = true;
@@ -220,33 +227,43 @@ impl HubApp {
         self.sync_option_entries();
     }
 
-    /// Applies (and so audits) text still being edited in the option fields. Called before the tab changes and
-    /// before a verification starts: a field that is no longer drawn never sees its focus loss.
-    fn commit_entries(&mut self) {
-        let norm = |t: &str| t.trim().trim_matches('"').to_string();
-        let v = &self.state.verify;
-        let (case_ev, verify_ev, tsa) = (
-            norm(&self.case_evidence_entry),
-            norm(&self.verify_evidence_entry),
-            norm(&self.tsa_ca_entry),
-        );
-        if case_ev != v.evidence_dir {
-            self.state.set_evidence_dir(&case_ev);
-        } else if verify_ev != v.evidence_dir {
-            self.state.verify.set_evidence_dir(&verify_ev);
+    /// Applies pending option edits before switching tabs or starting a verification. Returns false if
+    /// the Verify evidence folder was refused.
+    fn commit_entries(&mut self) -> bool {
+        if self.case_evidence_entry.trim().trim_matches('"') != self.state.verify.evidence_dir {
+            self.commit_case_evidence_entry();
         }
-        if tsa != self.state.verify.tsa_ca {
-            self.state.verify.set_tsa_ca(&tsa);
-        }
+        let evidence_ok = self.commit_verify_evidence_entry();
+        self.state.verify.set_tsa_ca(&self.tsa_ca_entry);
         self.state.verify.set_sign_cert(&self.sign_cert_entry);
         self.sign_cert_entry = self.state.verify.sign_cert.clone();
         self.sync_option_entries();
+        evidence_ok
     }
 
-    /// Refreshes evidence and TSA CA fields while preserving any pending signing certificate edit.
+    fn commit_case_evidence_entry(&mut self) {
+        if self.state.set_evidence_dir(&self.case_evidence_entry) {
+            self.verify_evidence_entry
+                .clone_from(&self.state.verify.evidence_dir);
+        }
+        self.case_evidence_entry
+            .clone_from(&self.state.verify.evidence_dir);
+    }
+
+    fn commit_verify_evidence_entry(&mut self) -> bool {
+        if !self.state.apply_evidence_dir(&self.verify_evidence_entry) {
+            return false;
+        }
+        self.verify_evidence_entry
+            .clone_from(&self.state.verify.evidence_dir);
+        self.case_evidence_entry
+            .clone_from(&self.state.verify.evidence_dir);
+        true
+    }
+
+    /// Refreshes the Case evidence and TSA CA fields while preserving pending Verify edits.
     fn sync_option_entries(&mut self) {
         self.case_evidence_entry = self.state.verify.evidence_dir.clone();
-        self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
         self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
     }
 
@@ -433,7 +450,11 @@ impl HubApp {
     }
 
     fn start_verify(&mut self, ctx: &egui::Context) {
-        self.commit_entries();
+        // A bad evidence folder blocks the start only when the re-hash uses it: with the re-hash off
+        // the field is disabled and the run never reads it (Codex review on #73).
+        if !self.commit_entries() && self.state.verify.rehash {
+            return;
+        }
         let cfg: RunConfig = match self.state.verify_config() {
             Ok(c) => c,
             Err(e) => {
@@ -539,13 +560,18 @@ impl HubApp {
                         let blocked = self.state.hub_update_blocked();
                         let hover = self.state.tr(blocked.unwrap_or("install_hub_help"));
                         if !self.release_off
-                            && ui
-                                .add_enabled(
-                                    self.installing.is_none() && blocked.is_none(),
-                                    egui::Button::new(self.state.tr("install_hub")),
+                            && self
+                                .help
+                                .field_tip(
+                                    ui.add_enabled(
+                                        self.installing.is_none() && blocked.is_none(),
+                                        egui::Button::new(self.state.tr("install_hub")),
+                                    )
+                                    .on_hover_text(hover.clone())
+                                    .on_disabled_hover_text(hover),
+                                    "tools",
+                                    "update_hub",
                                 )
-                                .on_hover_text(hover.clone())
-                                .on_disabled_hover_text(hover)
                                 .clicked()
                         {
                             update_to = Some((latest.clone(), current.clone()));
@@ -609,7 +635,7 @@ impl HubApp {
                     .map(|(_, v)| *v)
                     .unwrap_or("English");
                 let mut chosen = None;
-                egui::ComboBox::from_id_salt("ui-lang")
+                let r = egui::ComboBox::from_id_salt("ui-lang")
                     .selected_text(current)
                     .show_ui(ui, |ui| {
                         for (k, v) in UI_LANGS {
@@ -618,6 +644,7 @@ impl HubApp {
                             }
                         }
                     });
+                self.help.field_tip(r.response, "tools", "ui_lang");
                 if let Some(k) = chosen {
                     self.state.set_ui_lang(k);
                 }
@@ -655,6 +682,9 @@ impl HubApp {
                     self.state.set_tab(t);
                 }
             }
+            // The "How to use" panel of the current tab (help.rs; R-045).
+            ui.add_space(12.0);
+            self.help.how_to_use(ui, help_screen(self.state.tab));
             // Next to the tabs when it fits, else on its own line below them, so that it never covers the tab
             // buttons at the minimum window size (HUB-QA-13).
             let font = egui::TextStyle::Body.resolve(ui.style());
@@ -738,14 +768,20 @@ impl HubApp {
             Self::section_title(ui, self.state.tr("tools_title"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_enabled_ui(!self.state.discovering, |ui| {
-                    if ui.button(self.state.tr("refresh")).clicked() {
+                    if self
+                        .help
+                        .field_tip(ui.button(self.state.tr("refresh")), "tools", "refresh")
+                        .clicked()
+                    {
                         self.state.request_refresh_tools();
                         rv_hub_core::releases::start_all();
                     }
                 });
                 let mut on = !self.release_off;
-                if ui
-                    .checkbox(&mut on, self.state.tr("check_releases"))
+                let r = ui.checkbox(&mut on, self.state.tr("check_releases"));
+                if self
+                    .help
+                    .field_tip(r, "tools", "check_releases")
                     .on_hover_text(self.state.tr("check_releases_help"))
                     .changed()
                     && let Err(e) = self.state.set_release_check(on)
@@ -933,11 +969,8 @@ impl HubApp {
                 .fill(fill)
                 .min_size(egui::vec2(96.0, 26.0));
                 ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(c.can_launch(), b)
-                        .on_hover_text(tip)
-                        .clicked()
-                    {
+                    let r = ui.add_enabled(c.can_launch(), b).on_hover_text(tip);
+                    if self.help.field_tip(r, "tools", "launch").clicked() {
                         launch = true;
                     }
                     // The install control is drawn at full opacity on a dimmed (not installed) card, so that it
@@ -960,11 +993,10 @@ impl HubApp {
                                     egui::Button::new(egui::RichText::new(install_label).strong())
                                         .fill(BLUE)
                                         .min_size(egui::vec2(96.0, 26.0));
-                                if ui
+                                let r = ui
                                     .add_enabled(self.installing.is_none(), ib)
-                                    .on_hover_text(tr("install_help"))
-                                    .clicked()
-                                {
+                                    .on_hover_text(tr("install_help"));
+                                if self.help.field_tip(r, "tools", "install").clicked() {
                                     install = Some(v.clone());
                                 }
                             }
@@ -983,7 +1015,8 @@ impl HubApp {
                                         &[("reason", reason.as_str())],
                                     ),
                                 );
-                                if ui.button(tr("install_retry")).clicked() {
+                                let r = ui.button(tr("install_retry"));
+                                if self.help.field_tip(r, "tools", "retry").clicked() {
                                     retry = true;
                                 }
                             }
@@ -1020,7 +1053,8 @@ impl HubApp {
         for (i, f) in self.state.settings.user_folders.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.monospace(f.display().to_string());
-                if ui.small_button(self.state.tr("remove")).clicked() {
+                let r = ui.small_button(self.state.tr("remove"));
+                if self.help.field_tip(r, "tools", "remove_folder").clicked() {
                     remove = Some(i);
                 }
             });
@@ -1029,12 +1063,13 @@ impl HubApp {
             self.state.remove_folder(i);
         }
         ui.horizontal(|ui| {
-            ui.label(self.state.tr("add_folder"));
+            ui.label(self.help.field_label("tools", "add_folder"));
             let r = ui.add(
                 egui::TextEdit::singleline(&mut self.folder_entry)
                     .hint_text(self.state.tr("add_folder_hint"))
                     .desired_width(320.0),
             );
+            let r = self.help.field_tip(r, "tools", "add_folder");
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             #[cfg(windows)]
             if ui.button(self.state.tr("browse")).clicked()
@@ -1127,10 +1162,8 @@ impl HubApp {
                 } else {
                     BLUE
                 };
-                if ui
-                    .add(egui::Button::new(egui::RichText::new(label).strong()).fill(fill))
-                    .clicked()
-                {
+                let r = ui.add(egui::Button::new(egui::RichText::new(label).strong()).fill(fill));
+                if self.help.field_tip(r, "tools", "confirm_launch").clicked() {
                     go = true;
                 }
                 if ui.button(self.state.tr("cancel")).clicked() {
@@ -1207,16 +1240,14 @@ impl HubApp {
             ui.weak(self.state.tr("install_confirm_recorded"));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(
-                        blocked.is_none(),
-                        egui::Button::new(
-                            egui::RichText::new(self.state.tr("install_confirm_go")).strong(),
-                        )
-                        .fill(BLUE),
+                let r = ui.add_enabled(
+                    blocked.is_none(),
+                    egui::Button::new(
+                        egui::RichText::new(self.state.tr("install_confirm_go")).strong(),
                     )
-                    .clicked()
-                {
+                    .fill(BLUE),
+                );
+                if self.help.field_tip(r, "tools", "install_confirm").clicked() {
                     go = true;
                 }
                 if ui.button(self.state.tr("cancel")).clicked() {
@@ -1268,7 +1299,7 @@ impl HubApp {
     // ---- Case tab -----------------------------------------------------------------------------------------
 
     fn case_tab(&mut self, ui: &mut egui::Ui) {
-        Self::section_title(ui, self.state.tr("case_title"));
+        Self::section_title(ui, self.help.field_label("case", "case_folder"));
         // Wrapped rows: at the minimum window size the buttons go to the next line instead of being cut off
         // (HUB-QA-13).
         ui.horizontal_wrapped(|ui| {
@@ -1277,6 +1308,7 @@ impl HubApp {
                     .hint_text(self.state.tr("case_open_hint"))
                     .desired_width(380.0_f32.min(ui.available_width())),
             );
+            let r = self.help.field_tip(r, "case", "case_folder");
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             #[cfg(windows)]
             if ui.button(self.state.tr("browse")).clicked()
@@ -1292,17 +1324,19 @@ impl HubApp {
                 self.sync_entries();
             }
             if self.state.case.is_some() {
-                if ui.button(self.state.tr("refresh")).clicked() {
+                let r = ui.button(self.state.tr("refresh"));
+                if self.help.field_tip(r, "case", "refresh_case").clicked() {
                     self.state.refresh_case(true);
                 }
-                if ui.button(self.state.tr("case_close")).clicked() {
+                let r = ui.button(self.state.tr("case_close"));
+                if self.help.field_tip(r, "case", "close_case").clicked() {
                     self.state.close_case();
                 }
             }
             let recent = self.state.settings.recent_cases.clone();
             if !recent.is_empty() {
                 let mut chosen = None;
-                egui::ComboBox::from_id_salt("recent")
+                let r = egui::ComboBox::from_id_salt("recent")
                     .selected_text(self.state.tr("recent"))
                     .show_ui(ui, |ui| {
                         for r in &recent {
@@ -1314,6 +1348,7 @@ impl HubApp {
                             }
                         }
                     });
+                self.help.field_tip(r.response, "case", "recent");
                 if let Some(r) = chosen {
                     self.state.open_case(&r.display().to_string());
                     self.sync_entries();
@@ -1333,12 +1368,13 @@ impl HubApp {
             self.sync_entries();
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(self.state.tr("create_case"));
-            ui.add(
+            ui.label(self.help.field_label("case", "create_case"));
+            let r = ui.add(
                 egui::TextEdit::singleline(&mut self.create_entry)
                     .hint_text(self.state.tr("create_hint"))
                     .desired_width(300.0_f32.min(ui.available_width())),
             );
+            self.help.field_tip(r, "case", "create_case");
             #[cfg(windows)]
             if ui.button(self.state.tr("browse")).clicked()
                 && let Some(d) = rfd::FileDialog::new().pick_folder()
@@ -1490,7 +1526,7 @@ impl HubApp {
     /// registered path (`rv-hub case --evidence-dir`); the same value is the Verify tab's re-hash folder.
     fn evidence_dir_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(self.state.tr("evidence_dir"));
+            ui.label(self.help.field_label("case", "evidence_dir"));
             let hint = self.state.tr("case_evidence_dir_hint");
             // Wide enough for the whole hint when the window allows it (HUB-QA-13).
             let r = ui.add(
@@ -1498,20 +1534,19 @@ impl HubApp {
                     .hint_text(hint)
                     .desired_width(560.0_f32.min(ui.available_width())),
             );
+            let r = self.help.field_tip(r, "case", "evidence_dir");
             if !r.has_focus() && !r.lost_focus() {
                 self.case_evidence_entry = self.state.verify.evidence_dir.clone();
             }
             if r.lost_focus() {
-                let entry = self.case_evidence_entry.clone();
-                self.state.set_evidence_dir(&entry);
-                self.sync_option_entries();
+                self.commit_case_evidence_entry();
             }
             #[cfg(windows)]
             if ui.button(self.state.tr("browse")).clicked()
                 && let Some(p) = rfd::FileDialog::new().pick_folder()
             {
-                self.state.set_evidence_dir(&p.display().to_string());
-                self.sync_option_entries();
+                self.case_evidence_entry = p.display().to_string();
+                self.commit_case_evidence_entry();
             }
         });
     }
@@ -1607,7 +1642,11 @@ impl HubApp {
                                 .color(egui::Color32::WHITE),
                             )
                             .fill(BLUE);
-                            if ui.add(b).clicked() {
+                            if self
+                                .help
+                                .field_tip(ui.add(b), "case", "open_suggested")
+                                .clicked()
+                            {
                                 launch = Some(i);
                             }
                         } else {
@@ -1652,13 +1691,14 @@ impl HubApp {
         ui.label(self.state.tr("evidence_help"));
         ui.add_enabled_ui(enabled, |ui| {
             ui.horizontal(|ui| {
-                ui.label(self.state.tr("case_dir"));
+                ui.label(self.help.field_label("verify", "case_dir"));
                 let hint = self.state.tr("case_dir_hint");
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.verify_case_entry)
                         .hint_text(hint)
                         .desired_width(380.0),
                 );
+                let r = self.help.field_tip(r, "verify", "case_dir");
                 // Follows the open case unless the user is typing here.
                 if !r.has_focus() && !r.lost_focus() {
                     self.verify_case_entry = self.state.verify.case_dir.clone();
@@ -1677,47 +1717,46 @@ impl HubApp {
                 }
             });
             let mut rehash = self.state.verify.rehash;
-            if ui.checkbox(&mut rehash, self.state.tr("rehash")).changed() {
+            let r = ui.checkbox(&mut rehash, self.state.tr("rehash"));
+            if self.help.field_tip(r, "verify", "rehash").changed() {
                 self.state.verify.set_rehash(rehash);
             }
             ui.add_enabled_ui(self.state.verify.rehash, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(self.state.tr("evidence_dir"));
+                    ui.label(self.help.field_label("verify", "evidence_dir"));
                     let hint = self.state.tr("evidence_dir_hint");
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut self.verify_evidence_entry)
                             .hint_text(hint)
                             .desired_width(300.0),
                     );
-                    if !r.has_focus() && !r.lost_focus() {
-                        self.verify_evidence_entry = self.state.verify.evidence_dir.clone();
-                    }
+                    let r = self.help.field_tip(r, "verify", "evidence_dir");
                     if r.lost_focus() {
-                        let entry = self.verify_evidence_entry.clone();
-                        self.state.verify.set_evidence_dir(&entry);
-                        self.sync_option_entries();
+                        self.commit_verify_evidence_entry();
                     }
                     #[cfg(windows)]
                     if ui.button(self.state.tr("browse")).clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
-                        self.state.verify.set_evidence_dir(&p.display().to_string());
-                        self.sync_option_entries();
+                        self.verify_evidence_entry = p.display().to_string();
+                        self.commit_verify_evidence_entry();
                     }
                 });
             });
             let mut x = self.state.verify.crosscheck;
-            if ui.checkbox(&mut x, self.state.tr("crosscheck")).changed() {
+            let r = ui.checkbox(&mut x, self.state.tr("crosscheck"));
+            if self.help.field_tip(r, "verify", "crosscheck").changed() {
                 self.state.verify.set_crosscheck(x);
             }
             ui.horizontal(|ui| {
-                ui.label(self.state.tr("tsa_ca"));
+                ui.label(self.help.field_label("verify", "tsa_ca"));
                 let hint = self.state.tr("tsa_ca_hint");
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.tsa_ca_entry)
                         .hint_text(hint)
                         .desired_width(300.0),
                 );
+                let r = self.help.field_tip(r, "verify", "tsa_ca");
                 if !r.has_focus() && !r.lost_focus() {
                     self.tsa_ca_entry = self.state.verify.tsa_ca.clone();
                 }
@@ -1740,7 +1779,8 @@ impl HubApp {
     }
 
     fn hashing_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
-        Self::section_title(ui, self.state.tr("hashes"));
+        Self::section_title(ui, self.help.field_label("verify", "hashes"));
+        let help = &self.help;
         let v = &mut self.state.verify;
         let mut err = None;
         ui.add_enabled_ui(enabled, |ui| {
@@ -1755,6 +1795,7 @@ impl HubApp {
                         v.tr("hash_tip_two")
                     };
                     let r = ui.add_enabled(v.can_toggle(a), egui::Checkbox::new(&mut on, a.name()));
+                    let r = help.field_tip(r, "verify", "hashes");
                     let r = if tip.is_empty() {
                         r
                     } else {
@@ -1778,15 +1819,15 @@ impl HubApp {
 
     fn report_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
         Self::section_title(ui, self.state.tr("reports"));
+        let help = &self.help;
         let v = &mut self.state.verify;
         let tr = |k: &str| v.tr(k);
-        let (l_lang, l_exam, l_case, l_hint, l_all, l_broken) = (
-            tr("report_lang"),
-            tr("examiner"),
-            tr("case"),
-            tr("case_hint"),
-            tr("lang_all"),
-            tr("out_dir_broken"),
+        let (l_hint, l_all) = (tr("case_hint"), tr("lang_all"));
+        let (l_lang, l_exam, l_case, l_broken) = (
+            help.field_label("verify", "report_lang"),
+            help.field_label("verify", "examiner"),
+            help.field_label("verify", "case_id"),
+            help.field_label("verify", "out_dir"),
         );
         ui.add_enabled_ui(enabled, |ui| {
             egui::Grid::new("report-grid")
@@ -1806,7 +1847,7 @@ impl HubApp {
                         .map(|(_, t)| t.clone())
                         .unwrap_or_default();
                     let mut chosen = None;
-                    egui::ComboBox::from_id_salt("lang")
+                    let r = egui::ComboBox::from_id_salt("lang")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (k, t) in &choices {
@@ -1815,22 +1856,26 @@ impl HubApp {
                                 }
                             }
                         });
+                    help.field_tip(r.response, "verify", "report_lang");
                     if let Some(k) = chosen {
                         v.set_lang(k);
                     }
                     ui.end_row();
                     ui.label(l_broken);
-                    ui.add(egui::TextEdit::singleline(&mut v.out_dir).desired_width(220.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut v.out_dir).desired_width(220.0));
+                    help.field_tip(r, "verify", "out_dir");
                     ui.end_row();
                     ui.label(l_exam);
-                    ui.add(egui::TextEdit::singleline(&mut v.actor).desired_width(220.0));
+                    let r = ui.add(egui::TextEdit::singleline(&mut v.actor).desired_width(220.0));
+                    help.field_tip(r, "verify", "examiner");
                     ui.end_row();
                     ui.label(l_case);
-                    ui.add(
+                    let r = ui.add(
                         egui::TextEdit::singleline(&mut v.case_id)
                             .hint_text(l_hint)
                             .desired_width(220.0),
                     );
+                    help.field_tip(r, "verify", "case_id");
                     ui.end_row();
                 });
         });
@@ -1838,16 +1883,14 @@ impl HubApp {
 
     fn trust_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
         Self::section_title(ui, self.state.tr("trust"));
+        let help = &self.help;
         let v = &mut self.state.verify;
         let tr = |k: &str| v.tr(k);
-        let (l_jur, l_co, l_fr, l_tsa, l_cert, l_pass, l_browse) = (
-            tr("jurisdiction"),
-            tr("jur_co"),
-            tr("jur_fr"),
-            tr("tsa"),
-            tr("sign_cert"),
-            tr("sign_pass"),
-            tr("browse"),
+        let (l_co, l_fr, l_tsa, l_browse) = (tr("jur_co"), tr("jur_fr"), tr("tsa"), tr("browse"));
+        let (l_jur, l_cert, l_pass) = (
+            help.field_label("verify", "jurisdiction"),
+            help.field_label("verify", "sign_cert"),
+            help.field_label("verify", "sign_pass"),
         );
         ui.add_enabled_ui(enabled, |ui| {
             egui::Grid::new("trust-grid")
@@ -1861,7 +1904,7 @@ impl HubApp {
                         l_co.clone()
                     };
                     let mut chosen = None;
-                    egui::ComboBox::from_id_salt("jur")
+                    let r = egui::ComboBox::from_id_salt("jur")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             if ui.selectable_label(v.jurisdiction == "co", &l_co).clicked() {
@@ -1871,6 +1914,7 @@ impl HubApp {
                                 chosen = Some("fr");
                             }
                         });
+                    help.field_tip(r.response, "verify", "jurisdiction");
                     if let Some(j) = chosen {
                         v.set_jurisdiction(j);
                     }
@@ -1879,11 +1923,12 @@ impl HubApp {
                     ui.horizontal(|ui| {
                         let mut on = v.timestamp;
                         let mut url = v.tsa_url.clone();
-                        let c = ui.checkbox(&mut on, "");
+                        let c = help.field_tip(ui.checkbox(&mut on, ""), "verify", "tsa");
                         let t = ui.add_enabled(
                             on,
                             egui::TextEdit::singleline(&mut url).desired_width(220.0),
                         );
+                        let t = help.field_tip(t, "verify", "tsa");
                         if c.changed() || t.lost_focus() {
                             v.set_timestamp(on, &url);
                         } else {
@@ -1899,6 +1944,7 @@ impl HubApp {
                             egui::TextEdit::singleline(&mut self.sign_cert_entry)
                                 .desired_width(220.0),
                         );
+                        let r = help.field_tip(r, "verify", "sign_cert");
                         if r.lost_focus() {
                             v.set_sign_cert(&self.sign_cert_entry);
                             self.sign_cert_entry = v.sign_cert.clone();
@@ -1918,11 +1964,12 @@ impl HubApp {
                     });
                     ui.end_row();
                     ui.label(l_pass);
-                    ui.add(
+                    let r = ui.add(
                         egui::TextEdit::singleline(&mut v.sign_password)
                             .password(true)
                             .desired_width(220.0),
                     );
+                    help.field_tip(r, "verify", "sign_pass");
                     ui.end_row();
                 });
         });
@@ -1932,7 +1979,8 @@ impl HubApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if self.state.verify.is_running() {
-                if ui.button(self.state.tr("cancel")).clicked() {
+                let r = ui.button(self.state.tr("cancel"));
+                if self.help.field_tip(r, "verify", "cancel").clicked() {
                     self.cancel.store(true, Ordering::SeqCst);
                     self.state.cancel_verify_clicked();
                     self.state.notice = Some(crate::state::Notice {
@@ -1948,10 +1996,8 @@ impl HubApp {
                 )
                 .fill(BLUE)
                 .min_size(egui::vec2(160.0, 28.0));
-                if ui
-                    .add_enabled(self.state.verify.can_start(), start)
-                    .clicked()
-                {
+                let r = ui.add_enabled(self.state.verify.can_start(), start);
+                if self.help.field_tip(r, "verify", "start").clicked() {
                     let ctx = ui.ctx().clone();
                     self.start_verify(&ctx);
                 }
@@ -1960,6 +2006,7 @@ impl HubApp {
         });
         ui.add_space(6.0);
         let v = &self.state.verify;
+        let help = &self.help;
         ui.add(
             egui::ProgressBar::new(v.fraction())
                 .text(v.progress_text())
@@ -2001,8 +2048,10 @@ impl HubApp {
                         ui.label(label_value(&v.ui_lang, &v.tr("codes"), &v.codes.join(", ")));
                     }
                     ui.horizontal(|ui| {
-                        open_report = ui.button(v.tr("open_report")).clicked();
-                        open_run = ui.button(v.tr("open_run_folder")).clicked();
+                        let r = ui.button(v.tr("open_report"));
+                        open_report = help.field_tip(r, "verify", "open_report").clicked();
+                        let r = ui.button(v.tr("open_run_folder"));
+                        open_run = help.field_tip(r, "verify", "open_run_folder").clicked();
                     });
                 }
             }
@@ -2071,6 +2120,7 @@ impl HubApp {
             self.themed = true;
         }
         self.release_off = rv_hub_core::update::disabled();
+        self.help.set_lang(&self.state.ui_lang);
         self.poll_discovery(&ctx);
         self.poll_install(&ctx);
         self.drain();
@@ -2097,6 +2147,28 @@ impl HubApp {
         });
         self.confirm_dialog(&ctx);
         self.install_dialog(&ctx);
+        self.help.show(&ctx);
+        for (action, details) in self.help.take_events() {
+            self.state.audit(&action, details);
+        }
+    }
+
+    /// The help panel (tests and the screenshot example).
+    pub fn help(&self) -> &Help {
+        &self.help
+    }
+
+    pub fn help_mut(&mut self) -> &mut Help {
+        &mut self.help
+    }
+}
+
+/// The help screen of a tab (`help.<screen>` in i18n, help_fields::SCREENS).
+pub fn help_screen(t: Tab) -> &'static str {
+    match t {
+        Tab::Tools => "tools",
+        Tab::Case => "case",
+        Tab::Verify => "verify",
     }
 }
 
@@ -2197,6 +2269,60 @@ mod tests {
         let n = a.state.verify.ui_actions.len();
         a.commit_entries();
         assert_eq!(a.state.verify.ui_actions.len(), n);
+    }
+
+    #[test]
+    fn start_refuses_an_invalid_verify_evidence_folder_and_keeps_the_edit() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("evidence.txt");
+        std::fs::write(&file, "evidence").unwrap();
+        let mut a = app(d.path());
+        a.state.set_tab(Tab::Verify);
+        a.state.verify.set_case_dir(d.path().to_str().unwrap());
+        a.state.verify.set_rehash(true);
+
+        for path in [d.path().join("missing"), file] {
+            let path = path.to_str().unwrap();
+            let typed = format!("\"{path}\"");
+            a.verify_evidence_entry.clone_from(&typed);
+            a.start_verify(&egui::Context::default());
+
+            assert!(!a.state.verify.is_running());
+            assert!(a.rx.is_none());
+            assert_eq!(a.verify_evidence_entry, typed);
+            assert!(a.state.verify.evidence_dir.is_empty());
+            assert_eq!(
+                a.state.notice.as_ref().unwrap().text,
+                format!("Not a folder: {path}")
+            );
+            let (action, details) = a.state.audit_trail.last().unwrap();
+            assert_eq!(action, "ui_evidence_dir_refused");
+            assert_eq!(details["path"], path);
+        }
+        assert!(!a.state.audited_actions().contains(&"ui_verify_started"));
+    }
+
+    #[test]
+    fn a_bad_evidence_folder_does_not_block_a_start_without_the_re_hash() {
+        // The folder is not a case, so the start stops at the case check: reaching it proves the
+        // disabled evidence field no longer blocks the start (no worker runs in this test).
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        a.state.set_tab(Tab::Verify);
+        a.state.verify.set_case_dir(d.path().to_str().unwrap());
+        a.state.verify.set_rehash(true);
+        let typed = d.path().join("missing").to_str().unwrap().to_string();
+        a.verify_evidence_entry.clone_from(&typed);
+        a.state.verify.set_rehash(false);
+        a.start_verify(&egui::Context::default());
+
+        let notice = &a.state.notice.as_ref().unwrap().text;
+        assert!(
+            notice.ends_with("is not a case folder (no case.json)"),
+            "{notice}"
+        );
+        assert!(a.state.verify.evidence_dir.is_empty());
+        assert_eq!(a.verify_evidence_entry, typed);
     }
 
     #[test]

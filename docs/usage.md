@@ -308,7 +308,7 @@ that it unpacks itself.
 | `TIMESTAMP_PENDING` | low | Run `<tool> timestamp <run>/logs` (or `rv-hub timestamp` for a hub run) when online. |
 | `CROSSCHECK_UNAVAILABLE` | info | Install the tool (signed) on the verifying workstation, or accept that only the hub's check applies; state it. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | The tool's executable changed (or lost its Rakvor signature) after it was discovered, so it was not run. Refresh the Tools tab (or re-run the CLI, which discovers anew), check the new executable, and verify again. |
-| `RUN_LOG_INTACT` | info | The run's record is unchanged. Read the other codes of the same run too. |
+| `RUN_LOG_INTACT` | info | Verification found no edited, deleted or reordered entry and no changed recorded output. Read the other codes of the same run too. |
 
 The cross-check reason "same verdict at chain level; this tool's verify-log does not check truncation against the
 case log" is not a problem: it is the known difference between tools (rv-hub#21), given only for rv-pdfauth and

@@ -2,8 +2,9 @@
 //!
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- docs/images/hub-tools.png tools [en|es|fr]
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- docs/images/hub-case.png case [en|es|fr]
+//!     cargo run -p rv-hub-gui --example hub_screenshot -- hub-help.png verify en help   (the "How to use" panel)
 //!
-//! Two optional arguments check the layout: `notice` shows a long launch-error notice in the header (it must wrap,
+//! Optional arguments can be combined. `notice` shows a long launch-error notice in the header (it must wrap,
 //! with its Close button visible), and `WxH` sets the window size (default 1280x900; the minimum is 760x560):
 //!
 //!     cargo run -p rv-hub-gui --example hub_screenshot -- notice.png tools fr notice 760x560
@@ -211,14 +212,23 @@ fn main() {
     let target = std::path::PathBuf::from(args.next().unwrap_or_else(|| "hub.png".into()));
     let tab = args.next().unwrap_or_else(|| "tools".into());
     let ui_lang = args.next().unwrap_or_else(|| "en".into());
-    let notice = args.next().is_some_and(|a| a == "notice");
-    let (w, h) = args
-        .next()
-        .and_then(|s| {
-            let (a, b) = s.split_once('x')?;
-            Some((a.parse().ok()?, b.parse().ok()?))
-        })
-        .unwrap_or((W, H));
+    let mut show_help = false;
+    let mut notice = false;
+    let mut size = (W, H);
+    for arg in args {
+        match arg.as_str() {
+            "help" => show_help = true,
+            "notice" => notice = true,
+            _ => {
+                if let Some((width, height)) = arg.split_once('x')
+                    && let (Ok(width), Ok(height)) = (width.parse(), height.parse())
+                {
+                    size = (width, height);
+                }
+            }
+        }
+    }
+    let (w, h) = size;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tmp = std::env::temp_dir().join(format!("rv-hub-screenshot-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -231,6 +241,9 @@ fn main() {
         copy_dir(&root.join("examples/sample/case"), &case);
         s.open_case(&case.display().to_string());
         s.set_tab(Tab::Case);
+    }
+    if tab == "verify" {
+        s.set_tab(Tab::Verify);
     }
     s.set_ui_lang(&ui_lang);
     s.notice = None;
@@ -251,6 +264,10 @@ fn main() {
     }
     let verifier = StaticVerifier::always(SignatureStatus::SignedRakvor);
     let mut app = HubApp::from_parts(s, Box::new(verifier), Box::new(NoSpawn));
+    if show_help {
+        let screen = rv_hub_gui::app::help_screen(app.state().tab);
+        app.help_mut().open(screen);
+    }
 
     let ctx = egui::Context::default();
     let mut textures: HashMap<TextureId, Tex> = HashMap::new();
