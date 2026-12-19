@@ -1,6 +1,5 @@
-//! RV Hub core library: the main app of the seven Rakvor DFIR tools (rv-hashinv, rv-pdfauth, rv-imgauth,
-//! rv-rsmf, rv-certcheck, rv-mailauth, rv-timeline). The core does all the work and never prints: front-ends (CLI, GUI) call it and render what it
-//! returns, or the [`events::Event`] stream of [`run::run`].
+//! RV Hub discovers and verifies the tools listed in [`tools::KNOWN_TOOLS`].
+//! The CLI and GUI render return values or the [`events::Event`] stream of [`run::run`].
 //!
 //! Public API (frozen for the CLI and GUI; see docs/architecture.md):
 //!
