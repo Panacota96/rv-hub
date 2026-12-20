@@ -308,7 +308,7 @@ that it unpacks itself.
 | `TIMESTAMP_PENDING` | low | Run `<tool> timestamp <run>/logs` (or `rv-hub timestamp` for a hub run) when online. |
 | `CROSSCHECK_UNAVAILABLE` | info | Install the tool (signed) on the verifying workstation, or accept that only the hub's check applies; state it. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | The tool's executable changed (or lost its Rakvor signature) after it was discovered, so it was not run. Refresh the Tools tab (or re-run the CLI, which discovers anew), check the new executable, and verify again. |
-| `RUN_LOG_INTACT` | info | Verification found no edited, deleted or reordered entry and no changed recorded output. Read the other codes of the same run too. |
+| `RUN_LOG_INTACT` | info | Verification found no edited, deleted or reordered entry and no changed recorded output. Read the other codes of the same run too. For a HashInv intake, also review the collection check below. |
 
 The cross-check reason "same verdict at chain level; this tool's verify-log does not check truncation against the
 case log" is not a problem: it is the known difference between tools (rv-hub#21), given only for rv-pdfauth and
@@ -316,6 +316,10 @@ rv-imgauth (every other tool is compared with the full verdict), see
 [theory.md B6](theory.md#b6-the-cross-check-rule-two-verdicts).
 
 Full wording (shows / does not prove) of every code: [reports.md](reports.md#finding-codes).
+
+### Checking a Triage handoff
+
+Even with `--rehash`, Hub can only recheck registered evidence. If a file was absent before intake, the HashInv run log may be intact while the package is incomplete. In the verified intake run's `logs/audit.jsonl`, check the expected `collection_linked` entry, its collection run ID, `verification`, `problems` and item counts against the handoff record. Preserve the Triage warnings. In RV Report, follow `COLLECTION_OUTPUT_MISSING` back to the cited intake log line. An unavailable file has no registered item to rehash.
 
 ## 4. Timestamps
 

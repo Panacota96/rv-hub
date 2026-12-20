@@ -325,7 +325,7 @@ décompresse lui-même.
 | `TIMESTAMP_PENDING` | low | Lancez `<tool> timestamp <run>/logs` (ou `rv-hub timestamp` pour une exécution du hub) une fois en ligne. |
 | `CROSSCHECK_UNAVAILABLE` | info | Installez l'outil (signé) sur le poste de vérification, ou acceptez que seul le contrôle du hub s'applique ; indiquez-le. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | L'exécutable de l'outil a changé (ou perdu sa signature Rakvor) après sa découverte, il n'a donc pas été lancé. Actualisez l'onglet Outils (ou relancez la CLI, qui redécouvre), contrôlez le nouvel exécutable et vérifiez de nouveau. |
-| `RUN_LOG_INTACT` | info | La vérification n'a trouvé aucune entrée modifiée, supprimée ou réordonnée ni aucune sortie enregistrée modifiée. Lisez aussi les autres codes de la même exécution. |
+| `RUN_LOG_INTACT` | info | La vérification n'a trouvé aucune entrée modifiée, supprimée ou réordonnée ni aucune sortie enregistrée modifiée. Lisez aussi les autres codes de la même exécution. Pour HashInv, consultez aussi la vérification du transfert ci-dessous. |
 
 La raison de contrôle croisé « same verdict at chain level; this tool's verify-log does not check truncation against
 the case log » n'est pas un problème : c'est la différence connue entre outils (rv-hub#21), donnée seulement pour
@@ -333,6 +333,10 @@ rv-pdfauth et rv-imgauth (tous les autres outils sont comparés sur le résultat
 [theory.md B6](theory.md#b6-the-cross-check-rule-two-verdicts).
 
 Texte complet (montre / ne prouve pas) de chaque code : [reports.md](reports.md#finding-codes).
+
+### Vérifier un transfert depuis Triage
+
+Même avec `--rehash`, Hub ne peut revérifier que les éléments enregistrés. Si un fichier manquait à la réception, le journal de HashInv peut être intact alors que le paquet est incomplet. Dans `logs/audit.jsonl` de l’exécution vérifiée, recherchez l’entrée `collection_linked`. Comparez l’identifiant de la collecte, `verification`, `problems` et les décomptes au bordereau de transfert. Conservez les avertissements de Triage. Dans RV Report, suivez la référence de `COLLECTION_OUTPUT_MISSING` jusqu’à la ligne citée. Si le fichier n’a jamais été reçu, aucun élément enregistré ne permet de recalculer son empreinte.
 
 ## 4. Horodatages
 
