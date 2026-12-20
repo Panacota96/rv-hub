@@ -321,7 +321,7 @@ certificado de firma no se comprueba (como en toda comprobación de firma del hu
 | `TIMESTAMP_PENDING` | low | Ejecute `<tool> timestamp <run>/logs` (o `rv-hub timestamp` para una ejecución del hub) cuando haya conexión. |
 | `CROSSCHECK_UNAVAILABLE` | info | Instale la herramienta (firmada) en el equipo de verificación, o acepte que solo se aplica la comprobación del hub; indíquelo. |
 | `TOOL_CHANGED_SINCE_DISCOVERY` | medium | El ejecutable de la herramienta cambió (o perdió su firma de Rakvor) después de descubrirse, así que no se ejecutó. Actualice la pestaña Herramientas (o vuelva a ejecutar la CLI, que descubre de nuevo), compruebe el nuevo ejecutable y vuelva a verificar. |
-| `RUN_LOG_INTACT` | info | La verificación no encontró ninguna entrada editada, borrada o reordenada ni ninguna salida registrada modificada. Lea también los demás códigos de la misma ejecución. |
+| `RUN_LOG_INTACT` | info | La verificación no encontró ninguna entrada editada, borrada o reordenada ni ninguna salida registrada modificada. Lea también los demás códigos de la misma ejecución. Para HashInv, consulte también la verificación de entrega más abajo. |
 
 El motivo de verificación cruzada "same verdict at chain level; this tool's verify-log does not check truncation
 against the case log" no es un problema: es la diferencia conocida entre herramientas (rv-hub#21), que solo se da para
@@ -329,6 +329,10 @@ rv-pdfauth y rv-imgauth (todas las demás herramientas se comparan con el result
 [theory.md B6](theory.md#b6-the-cross-check-rule-two-verdicts).
 
 Texto completo (muestra / no prueba) de cada código: [reports.md](reports.md#finding-codes).
+
+### Verificar una entrega de Triage
+
+Incluso con `--rehash`, Hub solo puede volver a comprobar las evidencias registradas. Si faltaba un archivo antes de la recepción, el registro de HashInv puede estar intacto aunque el paquete esté incompleto. En `logs/audit.jsonl` de la ejecución verificada, localice la entrada `collection_linked`. Compare el identificador de ejecución de la recogida, `verification`, `problems` y los recuentos con el registro de entrega. Conserve las advertencias de Triage. En RV Report, siga la referencia de `COLLECTION_OUTPUT_MISSING` hasta la línea citada. Si el archivo nunca llegó, no hay ningún elemento registrado cuyo hash se pueda recalcular.
 
 ## 4. Sellos de tiempo
 
