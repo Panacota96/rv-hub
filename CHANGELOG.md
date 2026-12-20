@@ -26,6 +26,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   covered). Never for an evidence file, never for a case with fewer than two tools' runs. `schemas/hub-case.schema.json`
   lists every reason key (`mail_not_analysed`, `msg_ambiguous` were missing).
 
+## [0.10.0](https://github.com/Panacota96/rv-hub/compare/v0.9.0...v0.10.0) (2026-12-20)
+
+
+### Features
+
+* **gui:** in-app How to use help with field reference (R-045) ([#73](https://github.com/Panacota96/rv-hub/issues/73)) ([45b50e4](https://github.com/Panacota96/rv-hub/commit/45b50e4b4e5082e44cb36763b1604c683b19f12f))
+
+
+### Bug Fixes
+
+* **core:** compare log paths case-insensitively on Windows (R-047) ([#72](https://github.com/Panacota96/rv-hub/issues/72)) ([2fa101f](https://github.com/Panacota96/rv-hub/commit/2fa101f1b273a13f568cfc61756fbad57c5137af))
+* **gui:** hub QA defects HUB-QA-01 to 14 (R-046) ([#74](https://github.com/Panacota96/rv-hub/issues/74)) ([45359f0](https://github.com/Panacota96/rv-hub/commit/45359f015f0335ec7ba81cf92a55a4da3f98beef))
+
 ## [0.9.0](https://github.com/Panacota96/rv-hub/compare/v0.8.0...v0.9.0) (2026-12-09)
 
 
