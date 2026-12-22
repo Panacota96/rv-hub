@@ -36,6 +36,11 @@ et la fermeture du panneau sont enregistrés dans le journal de session (`ui_hel
 `ui_help_guide_opened`, `ui_help_closed`). Le même texte, généré depuis les mêmes données, est dans
 [quick-guide.fr.md](quick-guide.fr.md) (« Aide intégrée »).
 
+Pour chaque demande, `ui_help_guide_opened` consigne le chemin et un résultat (`result`). Si la vérification
+du chemin échoue, `refused` indique qu’aucun processus n’a été lancé. Si le lecteur ne démarre pas, `launch_failed`
+inclut l’erreur système dans `error` et le panneau affiche un message. Ce message disparaît si la tentative suivante
+réussit. `launch_requested` indique que le système a accepté la demande. Cela ne confirme pas l’affichage du guide.
+
 ```mermaid
 flowchart LR
     B["Mode d'emploi<br/>(barre du haut, chaque onglet)"] --> P["Panneau d'aide<br/>onglet courant"]

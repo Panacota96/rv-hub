@@ -34,6 +34,11 @@ ayuda de otra pestaña. **Cerrar** o Escape lo cierra. En el propio formulario, 
 registro de la sesión (`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). El
 mismo texto, generado desde los mismos datos, está en [quick-guide.es.md](quick-guide.es.md) ("Ayuda en la aplicación").
 
+Por cada solicitud, `ui_help_guide_opened` registra la ruta y un resultado (`result`). Si falla la comprobación
+de la ruta, `refused` indica que no se inició ningún proceso. Si no se pudo iniciar el visor, `launch_failed`
+incluye el error del sistema en `error` y el panel muestra un mensaje. El mensaje desaparece si el siguiente
+intento tiene éxito. `launch_requested` indica que el sistema aceptó la solicitud. No confirma que se haya mostrado la guía.
+
 ```mermaid
 flowchart LR
     B["Cómo usar<br/>(barra superior, cada pestaña)"] --> P["Panel de ayuda<br/>pestaña actual"]

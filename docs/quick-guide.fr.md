@@ -66,7 +66,7 @@ d'audit de l'exécution de vérification elle-même à son démarrage.
 | **Annuler** | Arrête la vérification. | `ui_cancel_clicked` |
 | **Ouvrir le rapport**, **Ouvrir le dossier de l'exécution** | Ouvrent la page de statistiques ou `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
 | **Fermer** (à côté d'un avis) | Ferme l'avis (un avis long revient à la ligne à la largeur de la fenêtre). | Rien |
-| **Mode d'emploi** (barre du haut, à côté des onglets) | Ouvre l'aide de l'onglet courant : à quoi il sert, les étapes, chaque champ (obligatoire ou facultatif, valeur par défaut, quoi saisir, ce qui le rend invalide) et ce qu'il écrit. Passez à l'aide d'un autre onglet en haut du panneau ; **Fermer** ou Échap le ferme ; **Ouvrir le guide** ouvre cette page depuis le dossier d'installation. Les champs obligatoires sont marqués ` *` dans la fenêtre, et chaque champ affiche sa signification au survol. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
+| **Mode d'emploi** (barre du haut, à côté des onglets) | Ouvre l'aide de l'onglet courant : à quoi il sert, les étapes, chaque champ (obligatoire ou facultatif, valeur par défaut, quoi saisir, ce qui le rend invalide) et ce qu'il écrit. Passez à l'aide d'un autre onglet en haut du panneau ; **Fermer** ou Échap le ferme ; **Ouvrir le guide** demande au système d'ouvrir cette page depuis le dossier d'installation. Les champs obligatoires sont marqués ` *` dans la fenêtre, et chaque champ affiche sa signification au survol. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 Le sélecteur **Langue de l'interface** (en haut à droite) est enregistré comme `ui_interface_language_changed`.
 

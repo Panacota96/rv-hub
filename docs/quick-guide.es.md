@@ -67,7 +67,7 @@ auditoría de la propia ejecución de verificación cuando empieza.
 | **Cancelar** | Detiene la verificación. | `ui_cancel_clicked` |
 | **Abrir informe**, **Abrir carpeta de la ejecución** | Abren la página de estadísticas o `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
 | **Cerrar** (junto a un aviso) | Cierra el aviso (un aviso largo se ajusta al ancho de la ventana). | Nada |
-| **Cómo usar** (barra superior, junto a las pestañas) | Abre la ayuda de la pestaña actual: para qué sirve, los pasos, cada campo (obligatorio u opcional, valor por defecto, qué escribir, qué lo hace no válido) y lo que escribe. Cambie a la ayuda de otra pestaña arriba del panel; **Cerrar** o Escape lo cierra; **Abrir la guía** abre esta página desde la carpeta de instalación. Los campos obligatorios llevan ` *` en la ventana, y cada campo muestra su significado al pasar el ratón. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
+| **Cómo usar** (barra superior, junto a las pestañas) | Abre la ayuda de la pestaña actual: para qué sirve, los pasos, cada campo (obligatorio u opcional, valor por defecto, qué escribir, qué lo hace no válido) y lo que escribe. Cambie a la ayuda de otra pestaña arriba del panel; **Cerrar** o Escape lo cierra; **Abrir la guía** pide al sistema que abra esta página desde la carpeta de instalación. Los campos obligatorios llevan ` *` en la ventana, y cada campo muestra su significado al pasar el ratón. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 El selector **Idioma de la interfaz** (arriba a la derecha) se registra como `ui_interface_language_changed`.
 

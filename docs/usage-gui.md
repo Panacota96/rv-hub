@@ -32,6 +32,11 @@ field shows the same meaning text. Opening, switching and closing the panel are 
 (`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). The same text, generated
 from the same data, is in [quick-guide.md](quick-guide.md) ("In-app help").
 
+For each guide request, `ui_help_guide_opened` records the path and a `result`. If the path check fails,
+`refused` means nothing was launched. If the viewer could not be started, `launch_failed` includes the system
+error in `error` and the panel shows a message. A successful retry clears it. `launch_requested` means the
+system accepted the request. It does not confirm that the viewer displayed the guide.
+
 ```mermaid
 flowchart LR
     B["How to use<br/>(top bar, every tab)"] --> P["Help panel<br/>current tab"]
