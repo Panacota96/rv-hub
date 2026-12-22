@@ -389,6 +389,11 @@
     "findings": "hallazgos",
     "open_report": "Abrir informe",
     "open_logs": "Abrir carpeta de logs",
+    "worker_interrupted": "El proceso de trabajo se detuvo de forma inesperada. La carpeta de ejecución está incompleta.",
+    "discovery_interrupted": "La búsqueda de herramientas se detuvo de forma inesperada. Actualice la lista para volver a intentarlo.",
+    "tools_unknown": "lista de herramientas desconocida: actualícela",
+    "case_change_running": "Hay una verificación en curso: no se puede cambiar de caso hasta que termine.",
+    "install_interrupted": "%{tool} %{version}: la instalación se detuvo sin dar un resultado. El instalador pudo haber terminado o no; compruebe la lista de herramientas actualizada.",
     "warnings": "Advertencias",
     "lang_all": "Los tres (EN + ES + FR)",
     "case_dir": "Carpeta del caso",
@@ -860,7 +865,7 @@
           "validation": "TSA inalcanzable: la ejecución sigue y una advertencia indica que falta el sello (añádalo después con rv-hub timestamp)."
         },
         "sign_cert": {
-          "meaning": "Su certificado PKCS#12 (.p12 o .pfx): cada informe PDF se firma con él.",
+          "meaning": "Su certificado PKCS#12 (.p12 o .pfx): cada informe PDF se firma con él. El archivo debe contener una clave privada RSA.",
           "input": "Una ruta de archivo o Examinar...; déjelo vacío para PDF sin firma. La ruta escrita se aplica cuando el campo pierde el foco o se pulsa Entrar.",
           "required": "no",
           "default": "vacío (PDF sin firma)",

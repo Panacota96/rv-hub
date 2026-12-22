@@ -389,6 +389,11 @@
     "findings": "findings",
     "open_report": "Open report",
     "open_logs": "Open log folder",
+    "worker_interrupted": "The worker stopped unexpectedly. The run folder is incomplete.",
+    "discovery_interrupted": "The search for tools stopped unexpectedly. Refresh the list to try again.",
+    "tools_unknown": "tool list unknown: refresh it",
+    "case_change_running": "A verification is running: the case cannot be changed until it ends.",
+    "install_interrupted": "%{tool} %{version}: the install stopped before giving a result. The installer may or may not have finished; check the refreshed tool list.",
     "warnings": "Warnings",
     "lang_all": "All three (EN + ES + FR)",
     "case_dir": "Case folder",
@@ -860,7 +865,7 @@
           "validation": "TSA unreachable: the run goes on and a warning says the timestamp is missing (add it later with rv-hub timestamp)."
         },
         "sign_cert": {
-          "meaning": "Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it.",
+          "meaning": "Your PKCS#12 certificate (.p12 or .pfx): every PDF report is signed with it. The file must contain an RSA private key.",
           "input": "A file path or Browse...; leave empty for unsigned PDFs. The typed path is applied when the field loses focus or Enter is pressed.",
           "required": "no",
           "default": "empty (PDFs not signed)",

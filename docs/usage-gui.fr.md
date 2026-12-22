@@ -166,16 +166,16 @@ aussi dans le journal d'audit de l'exécution de vérification elle-même, comme
 | Action | Journalisée comme |
 | --- | --- |
 | Changer d'onglet / de langue de l'interface | `ui_tab_selected`, `ui_interface_language_changed` |
-| Actualiser les outils, ajouter / retirer un dossier | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed` |
+| Actualiser les outils, ajouter / retirer un dossier | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed` ; `discovery_failed` si la recherche des outils s'arrête sans résultat |
 | Lancer | `ui_launch_clicked`, puis le `tool_launched` du cœur (outil, version, SHA-256 de l'exe, signature, affaire, pid) |
 | Confirmer un outil non fiable | `ui_launch_untrusted_confirmed`, puis le `tool_untrusted_confirmed` du cœur |
 | Confirmer un lancement sans affaire / annuler le dialogue | `ui_launch_without_case_confirmed`, `ui_launch_cancelled` |
 | Ouvrir / actualiser / fermer une affaire, créer une affaire | `ui_case_opened`, `ui_case_refreshed`, `ui_case_closed`, `ui_create_case_clicked` |
 | Régler le dossier des scellés dans l'onglet Dossier | `ui_case_evidence_dir_changed` (et `ui_evidence_dir_changed` dans la vérification suivante) |
 | Changer une option de Vérifier | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
-| Lancer / annuler une vérification | `ui_verify_started` (+ `ui_start_clicked` dans l'exécution), `ui_cancel_clicked` |
+| Lancer / annuler une vérification | `ui_verify_started` (+ `ui_start_clicked` dans l'exécution), `ui_cancel_clicked` ; `verify_interrupted` si la vérification s'arrête sans résultat |
 | Ouvrir le rapport / le dossier de l'exécution | `ui_report_opened`, `ui_run_folder_opened` |
-| Installer ou mettre à jour un outil, mettre à jour le hub | `ui_install_clicked` (le dialogue s'ouvre), `ui_install_confirmed` ou `ui_install_cancelled`, `ui_release_check_retried` (**Réessayer**), puis les étapes `install_*` du cœur (URL, taille, SHA-256, correspondance de la somme, signature, pid, code de sortie, nettoyage) ; `install_handed_over`, `hub_closing_for_update` ; `install_left_running` quand la fenêtre se ferme pendant l'installateur d'un outil |
+| Installer ou mettre à jour un outil, mettre à jour le hub | `ui_install_clicked` (le dialogue s'ouvre), `ui_install_confirmed` ou `ui_install_cancelled`, `ui_release_check_retried` (**Réessayer**), puis les étapes `install_*` du cœur (URL, taille, SHA-256, correspondance de la somme, signature, pid, code de sortie, nettoyage) ; `install_handed_over`, `hub_closing_for_update` ; `install_left_running` quand la fenêtre se ferme pendant l'installateur d'un outil ; `install_interrupted` quand le résultat d'une installation est inconnu |
 
 ## Réglages
 

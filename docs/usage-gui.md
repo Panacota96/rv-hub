@@ -152,16 +152,16 @@ verification run's own audit log, as in every Rakvor tool.
 | Action | Logged as |
 | --- | --- |
 | Switch tab / interface language | `ui_tab_selected`, `ui_interface_language_changed` |
-| Refresh tools, add / remove a folder | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed` |
+| Refresh tools, add / remove a folder | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed`; `discovery_failed` when the search for tools stops without a result |
 | Launch | `ui_launch_clicked`, then the core's `tool_launched` (tool, version, exe SHA-256, signature, case, pid) |
 | Confirm an untrusted tool | `ui_launch_untrusted_confirmed`, then the core's `tool_untrusted_confirmed` |
 | Confirm a launch without a case / cancel the dialog | `ui_launch_without_case_confirmed`, `ui_launch_cancelled` |
 | Open / refresh / close a case, create a case | `ui_case_opened`, `ui_case_refreshed`, `ui_case_closed`, `ui_create_case_clicked` |
 | Set the evidence folder in the Case tab | `ui_case_evidence_dir_changed` (and `ui_evidence_dir_changed` in the next verification run) |
 | Change a Verify option | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
-| Start / cancel a verification | `ui_verify_started` (+ `ui_start_clicked` in the run), `ui_cancel_clicked` |
+| Start / cancel a verification | `ui_verify_started` (+ `ui_start_clicked` in the run), `ui_cancel_clicked`; `verify_interrupted` when the verification stops without a result |
 | Open the report / the run folder | `ui_report_opened`, `ui_run_folder_opened` |
-| Install or update a tool, update the hub | `ui_install_clicked` (the dialog opens), `ui_install_confirmed` or `ui_install_cancelled`, `ui_release_check_retried` (**Retry**), then the core's `install_*` steps (URL, size, SHA-256, checksum match, signature, pid, exit code, cleanup); `install_handed_over`, `hub_closing_for_update`; `install_left_running` when the window closes during a tool's installer |
+| Install or update a tool, update the hub | `ui_install_clicked` (the dialog opens), `ui_install_confirmed` or `ui_install_cancelled`, `ui_release_check_retried` (**Retry**), then the core's `install_*` steps (URL, size, SHA-256, checksum match, signature, pid, exit code, cleanup); `install_handed_over`, `hub_closing_for_update`; `install_left_running` when the window closes during a tool's installer; `install_interrupted` when the outcome of an install is unknown |
 
 ## Settings
 
