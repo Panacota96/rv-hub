@@ -389,6 +389,9 @@
     "findings": "constatations",
     "open_report": "Ouvrir le rapport",
     "open_logs": "Ouvrir le dossier des journaux",
+    "worker_interrupted": "Le traitement s'est arrêté de façon inattendue. Le dossier d'exécution est incomplet.",
+    "discovery_interrupted": "La recherche des outils s'est arrêtée de façon inattendue. Actualisez la liste pour réessayer.",
+    "install_interrupted": "la tâche en arrière-plan s'est terminée sans résultat ; vérifiez si l'outil a été installé",
     "warnings": "Avertissements",
     "lang_all": "Les trois (EN + ES + FR)",
     "case_dir": "Dossier de l'affaire",
@@ -860,7 +863,7 @@
           "validation": "Autorité injoignable : l'exécution continue et un avertissement signale l'horodatage manquant (ajoutez-le plus tard avec rv-hub timestamp)."
         },
         "sign_cert": {
-          "meaning": "Votre certificat PKCS#12 (.p12 ou .pfx) : chaque rapport PDF est signé avec.",
+          "meaning": "Votre certificat PKCS#12 (.p12 ou .pfx) : chaque rapport PDF est signé avec. Le fichier doit contenir une clé privée RSA.",
           "input": "Un chemin de fichier ou Parcourir... ; laissez vide pour des PDF non signés. Le chemin saisi est appliqué quand le champ perd le focus ou quand on appuie sur Entrée.",
           "required": "no",
           "default": "vide (PDF non signés)",
