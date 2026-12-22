@@ -298,6 +298,7 @@ impl GuiState {
         let path = path.trim().trim_matches('"').to_string();
         if self.case_dir != path {
             self.case_dir = path.clone();
+            self.clear_run();
             self.note(
                 "ui_case_dir_changed",
                 json!({"path": if path.is_empty() { Value::Null } else { json!(path) }}),
@@ -452,6 +453,17 @@ impl GuiState {
         };
         rv_hub_core::run::preflight(&cfg).map_err(|e| e.message)?;
         Ok(cfg)
+    }
+
+    /// Forgets the last run: its verdicts must never be shown under another case.
+    pub fn clear_run(&mut self) {
+        self.phase = Phase::Idle;
+        self.progress = Progress::default();
+        self.current_item.clear();
+        self.warnings.clear();
+        self.outcome = None;
+        self.codes.clear();
+        self.items.clear();
     }
 
     pub fn start(&mut self) {

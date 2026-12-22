@@ -391,6 +391,8 @@
     "open_logs": "Ouvrir le dossier des journaux",
     "worker_interrupted": "Le traitement s'est arrêté de façon inattendue. Le dossier d'exécution est incomplet.",
     "discovery_interrupted": "La recherche des outils s'est arrêtée de façon inattendue. Actualisez la liste pour réessayer.",
+    "tools_unknown": "liste des outils inconnue : actualisez-la",
+    "case_change_running": "Une vérification est en cours : impossible de changer de dossier avant qu'elle se termine.",
     "install_interrupted": "%{tool} %{version} : l'installation s'est arrêtée sans donner de résultat. L'installeur a pu se terminer ou non ; vérifiez la liste des outils actualisée.",
     "warnings": "Avertissements",
     "lang_all": "Les trois (EN + ES + FR)",

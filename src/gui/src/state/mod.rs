@@ -147,6 +147,8 @@ pub struct HubState {
     /// A discovery has completed at least once.
     pub discovered: bool,
     pub discovering: bool,
+    /// The last search for tools died: what is installed, and at which version, is not known.
+    pub tools_unknown: bool,
     pub case: Option<CaseModel>,
     pub verify: GuiState,
     pub pending: Option<PendingLaunch>,
@@ -198,6 +200,7 @@ impl HubState {
             cards: tools::cards(&[]),
             discovered: false,
             discovering: false,
+            tools_unknown: false,
             case: None,
             verify,
             pending: None,
@@ -410,6 +413,7 @@ impl HubState {
         self.tools = tools;
         self.discovered = true;
         self.discovering = false;
+        self.tools_unknown = false;
         self.pending = None;
         self.audit("ui_tools_listed", json!({"tools": inventory}));
         if let Some(c) = &self.case {
@@ -774,6 +778,10 @@ impl HubState {
             return false;
         }
         let dir = PathBuf::from(text);
+        if self.verify.is_running() {
+            self.warn(self.tr("case_change_running"));
+            return false;
+        }
         if !dir.is_dir() {
             self.warn(self.trf("case_not_folder", &[("path", text)]));
             return false;
@@ -784,13 +792,22 @@ impl HubState {
     }
 
     fn load_case(&mut self, dir: &Path) {
+        // The running verification belongs to the case shown: its verdicts must not appear under another one.
+        if self.verify.is_running() {
+            self.warn(self.tr("case_change_running"));
+            return;
+        }
         let model = CaseModel::load(dir, &self.tools, &self.evidence_dirs());
         if model.is_case {
             self.settings.add_recent(dir);
             self.save_settings();
         }
         // The Verify tab follows the open case (its own field can still be changed).
-        self.verify.case_dir = dir.display().to_string();
+        let shown = dir.display().to_string();
+        if self.verify.case_dir != shown {
+            self.verify.clear_run();
+            self.verify.case_dir = shown;
+        }
         self.case = Some(model);
     }
 
