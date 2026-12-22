@@ -526,6 +526,12 @@ fn explorer_arg(path: &Path) -> io::Result<std::ffi::OsString> {
     Ok(arg)
 }
 
+/// Waits for the launcher in the background, so that it does not stay as a zombie process.
+#[cfg(unix)]
+fn reap(mut child: std::process::Child) {
+    std::thread::spawn(move || child.wait());
+}
+
 fn open_path(p: &Path) -> io::Result<()> {
     use std::process::Command;
     #[cfg(windows)]
@@ -539,11 +545,11 @@ fn open_path(p: &Path) -> io::Result<()> {
     }
     #[cfg(target_os = "macos")]
     {
-        Command::new("open").arg(p).spawn().map(|_| ())
+        Command::new("open").arg(p).spawn().map(reap)
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        Command::new("xdg-open").arg(p).spawn().map(|_| ())
+        Command::new("xdg-open").arg(p).spawn().map(reap)
     }
 }
 
@@ -929,6 +935,58 @@ mod tests {
     }
 
     #[test]
+    fn hovering_an_enabled_or_disabled_field_shows_its_meaning() {
+        fn painted(shape: &egui::Shape, text: &str) -> bool {
+            match shape {
+                egui::Shape::Text(t) => t.galley.text().contains(text),
+                egui::Shape::Vec(v) => v.iter().any(|s| painted(s, text)),
+                _ => false,
+            }
+        }
+        static CATALOG: std::sync::LazyLock<Value> = std::sync::LazyLock::new(
+            || json!({"help": {"main": {"field": {"go": {"meaning": "Starts the run."}}}}}),
+        );
+        let help = Help::new(|_| &CATALOG, &[]);
+        for accesskit in [false, true] {
+            for enabled in [true, false] {
+                let ctx = egui::Context::default();
+                if accesskit {
+                    ctx.enable_accesskit();
+                }
+                ctx.global_style_mut(|s| s.interaction.tooltip_delay = 0.0);
+                let mut target = egui::Pos2::ZERO;
+                let mut shown = false;
+                for step in 0..6 {
+                    let events = if step == 0 {
+                        vec![]
+                    } else {
+                        vec![egui::Event::PointerMoved(target)]
+                    };
+                    let raw = egui::RawInput {
+                        time: Some(f64::from(step)),
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(400.0, 300.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    };
+                    let mut out = ctx.run_ui(raw, |ui| {
+                        let r = ui.add_enabled(enabled, egui::Button::new("Go"));
+                        target = help.field_tip(r, "main", "go").rect.center();
+                    });
+                    out.textures_delta.clear();
+                    shown |= out
+                        .shapes
+                        .iter()
+                        .any(|s| painted(&s.shape, "Starts the run."));
+                }
+                assert!(shown, "accesskit {accesskit}, enabled {enabled}");
+            }
+        }
+    }
+
+    #[test]
     fn explorer_quotes_the_entire_path() {
         for path in [r"C:\a,b\guide.md", r"C:\a b\guía.md", r"C:\été\guide.md"] {
             assert_eq!(
@@ -948,6 +1006,7 @@ mod tests {
         help.open_guide(Some(bundle.path()), "../outside.md", |_| {
             panic!("opened a guide outside docs");
         });
+        assert_eq!(help.guide_message, Some("guide_missing"));
         assert_eq!(help.take_events()[0].1["result"], "refused");
     }
 
