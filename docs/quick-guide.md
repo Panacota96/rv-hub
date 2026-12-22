@@ -63,7 +63,7 @@ run's own audit log when it starts.
 | **Cancel** | Stops the verification. | `ui_cancel_clicked` |
 | **Open report**, **Open run folder** | Open the statistics page or `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
 | **Close** (next to a notice) | Dismisses the notice (a long notice wraps to the window's width). | Nothing |
-| **How to use** (top bar, next to the tabs) | Opens the help of the current tab: what it is for, the steps, every field (required or optional, default, what to enter, what makes it invalid) and what it writes. Switch to another tab's help at the top of the panel; **Close** or Escape closes it; **Open the guide** opens this page from the install folder. Required fields are marked ` *` in the window, and every field shows its meaning when hovered. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
+| **How to use** (top bar, next to the tabs) | Opens the help of the current tab: what it is for, the steps, every field (required or optional, default, what to enter, what makes it invalid) and what it writes. Switch to another tab's help at the top of the panel; **Close** or Escape closes it; **Open the guide** asks the system to open this page from the install folder. Required fields are marked ` *` in the window, and every field shows its meaning when hovered. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 The **Interface language** selector (top right) is recorded as `ui_interface_language_changed`.
 
