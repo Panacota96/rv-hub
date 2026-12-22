@@ -391,7 +391,7 @@
     "open_logs": "Ouvrir le dossier des journaux",
     "worker_interrupted": "Le traitement s'est arrêté de façon inattendue. Le dossier d'exécution est incomplet.",
     "discovery_interrupted": "La recherche des outils s'est arrêtée de façon inattendue. Actualisez la liste pour réessayer.",
-    "install_interrupted": "la tâche en arrière-plan s'est terminée sans résultat ; vérifiez si l'outil a été installé",
+    "install_interrupted": "%{tool} %{version} : l'installation s'est arrêtée sans donner de résultat. L'installeur a pu se terminer ou non ; vérifiez la liste des outils actualisée.",
     "warnings": "Avertissements",
     "lang_all": "Les trois (EN + ES + FR)",
     "case_dir": "Dossier de l'affaire",

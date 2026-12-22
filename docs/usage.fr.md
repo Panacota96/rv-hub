@@ -280,7 +280,7 @@ rv-hub install rv-hub --download-only         # télécharger et vérifier seule
 
 Chaque étape est dans le journal de session du hub (`install_requested`, `install_downloaded` avec l'URL, la taille et
 le SHA-256, `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` avec le
-code de sortie, `install_cleaned`, ou `install_refused` / `install_failed` avec la raison). Les téléchargements vont
+code de sortie, `install_cleaned`, ou `install_refused` / `install_failed` avec la raison ; `install_interrupted` quand la fenêtre a perdu le suivi d'une installation et que son résultat est inconnu). Les téléchargements vont
 seulement dans un nouveau dossier sous le dossier temporaire du système ; aucun dossier d'affaire ni de preuves n'est
 touché. L'interrupteur de la vérification des versions (`RV_NO_UPDATE_CHECK=1`, ou *Rechercher les nouvelles
 versions* décoché) retire aussi les boutons (une carte non installée le dit à la place) et désactive la commande. Codes de sortie de `install` : 0 installé (ou

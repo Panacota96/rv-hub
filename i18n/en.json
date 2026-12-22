@@ -391,7 +391,7 @@
     "open_logs": "Open log folder",
     "worker_interrupted": "The worker stopped unexpectedly. The run folder is incomplete.",
     "discovery_interrupted": "The search for tools stopped unexpectedly. Refresh the list to try again.",
-    "install_interrupted": "the background task ended without a result; check whether the tool was installed",
+    "install_interrupted": "%{tool} %{version}: the install stopped before giving a result. The installer may or may not have finished; check the refreshed tool list.",
     "warnings": "Warnings",
     "lang_all": "All three (EN + ES + FR)",
     "case_dir": "Case folder",

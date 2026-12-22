@@ -295,8 +295,20 @@ impl HubApp {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.discover_rx = None;
                 self.state.discovering = false;
-                let text = self.state.tr("discovery_interrupted");
-                self.state.warn(text);
+                // The result of an install stays readable: this text is added to the notice already shown.
+                let earlier = self.state.notice.take();
+                self.state.audit(
+                    "discovery_failed",
+                    serde_json::json!({"reason": "worker stopped unexpectedly"}),
+                );
+                let log_error = self.state.notice.take();
+                let mut parts: Vec<String> = earlier
+                    .into_iter()
+                    .chain(log_error)
+                    .map(|n| n.text)
+                    .collect();
+                parts.push(self.state.tr("discovery_interrupted"));
+                self.state.warn(parts.join(" "));
             }
         }
     }
@@ -428,25 +440,25 @@ impl HubApp {
         if interrupted {
             // The worker ended without a result: the installer may or may not have run.
             let (tool, version) = self.installing.take().unwrap_or_default();
-            let reason = self.state.tr("install_interrupted");
-            let _ = self.state.record_step(
-                "install_failed",
-                serde_json::json!({"tool": tool, "version": version, "code": "interrupted", "reason": "worker stopped unexpectedly"}),
+            let logged = self.state.record_step(
+                "install_interrupted",
+                serde_json::json!({"tool": tool, "version": version, "reason": "worker stopped unexpectedly"}),
             );
-            self.state.notice = Some(crate::state::Notice {
-                tone: Tone::Red,
-                text: self.state.trf(
-                    "install_stopped",
-                    &[
-                        ("tool", tool.as_str()),
-                        ("version", version.as_str()),
-                        ("reason", reason.as_str()),
-                    ],
-                ),
-            });
             self.install_rx = None;
             self.discover_rx = None;
+            // Before the notice: a log error in here must not replace it.
             self.state.request_refresh_tools();
+            let mut text = self.state.trf(
+                "install_interrupted",
+                &[("tool", tool.as_str()), ("version", version.as_str())],
+            );
+            if let Err(e) = logged {
+                text = format!("{text} {e}");
+            }
+            self.state.notice = Some(crate::state::Notice {
+                tone: Tone::Red,
+                text,
+            });
         }
     }
 
@@ -535,6 +547,10 @@ impl HubApp {
                     if !finished {
                         let text = self.state.tr("worker_interrupted");
                         self.state.verify.fail(text);
+                        self.state.audit(
+                            "verify_interrupted",
+                            serde_json::json!({"reason": "worker stopped unexpectedly"}),
+                        );
                         finished = true;
                     }
                     break;
@@ -2284,18 +2300,102 @@ mod tests {
         drop(tx);
         a.poll_discovery(&ctx);
         assert!(!a.state.discovering && a.discover_rx.is_none());
+        let expected = a.state.tr("discovery_interrupted");
+        assert!(a.state.notice.as_ref().unwrap().text.ends_with(&expected));
 
         let (tx, rx) = channel();
         a.installing = Some(("rv-hashinv".into(), "9.9.9".into()));
         a.install_rx = Some(rx);
+        a.discover_rx = Some(channel().1);
         a.poll_install(&ctx);
         assert!(a.install_rx.is_some());
         drop(tx);
         a.poll_install(&ctx);
         assert!(a.install_rx.is_none() && a.installing.is_none());
-        let reason = a.state.tr("install_interrupted");
+        // The tool list is read again, not taken from a search that started before the install ended.
+        assert!(a.state.discovering && a.discover_rx.is_none());
+        let expected = a.state.trf(
+            "install_interrupted",
+            &[("tool", "rv-hashinv"), ("version", "9.9.9")],
+        );
         let n = a.state.notice.as_ref().unwrap();
-        assert!(n.tone == Tone::Red && n.text.contains(&reason));
+        assert!(n.tone == Tone::Red && n.text == expected && n.text.contains("9.9.9"));
+
+        // A search that then dies as well does not hide what happened to the install.
+        let (tx, rx) = channel::<Vec<ToolInfo>>();
+        a.discover_rx = Some(rx);
+        drop(tx);
+        a.poll_discovery(&ctx);
+        assert!(a.state.notice.as_ref().unwrap().text.starts_with(&expected));
+
+        let log = a.state.audited_actions();
+        for action in [
+            "verify_interrupted",
+            "discovery_failed",
+            "install_interrupted",
+        ] {
+            assert!(log.contains(&action), "{action}: {log:?}");
+        }
+        assert!(!log.contains(&"install_failed"));
+    }
+
+    #[test]
+    fn an_interrupted_install_that_cannot_be_logged_says_so() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        a.state.session = None;
+        let (tx, rx) = channel();
+        a.installing = Some(("rv-hashinv".into(), "9.9.9".into()));
+        a.install_rx = Some(rx);
+        drop(tx);
+        a.poll_install(&egui::Context::default());
+        let n = a.state.notice.as_ref().unwrap();
+        assert!(n.tone == Tone::Red && n.text.ends_with("no hub session log"));
+    }
+
+    #[test]
+    fn results_sent_before_the_worker_ends_are_kept() {
+        let d = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut a = app(d.path());
+
+        let (tx, rx) = channel::<Vec<ToolInfo>>();
+        a.state.discovering = true;
+        a.discover_rx = Some(rx);
+        tx.send(vec![]).unwrap();
+        drop(tx);
+        a.poll_discovery(&ctx);
+        a.poll_discovery(&ctx);
+        assert!(!a.state.discovering);
+
+        // RV Hub's own update: its worker ends on purpose once the installer is running.
+        let (tx, rx) = channel();
+        a.installing = Some((rv_hub_core::TOOL_NAME.into(), "9.9.9".into()));
+        a.install_rx = Some(rx);
+        tx.send(InstallMsg::HubInstallerStarted(Box::new(
+            rv_hub_core::install::Prepared {
+                tool: rv_hub_core::TOOL_NAME.into(),
+                version: "9.9.9".into(),
+                dir: d.path().into(),
+                installer: d.path().join("setup.exe"),
+                sha256: String::new(),
+                bytes: 0,
+                lock: None,
+            },
+        )))
+        .unwrap();
+        drop(tx);
+        a.poll_install(&ctx);
+        a.poll_install(&ctx);
+        assert!(a.install_rx.is_none() && a.installing.is_none());
+        assert!(a.state.notice.as_ref().is_none_or(|n| n.tone != Tone::Red));
+
+        let log = a.state.audited_actions();
+        assert!(log.contains(&"install_handed_over"));
+        assert!(
+            !log.iter()
+                .any(|x| x.ends_with("_interrupted") || *x == "discovery_failed")
+        );
     }
 
     fn app(root: &Path) -> HubApp {

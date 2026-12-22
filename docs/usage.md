@@ -265,7 +265,7 @@ rv-hub install rv-hub --download-only         # fetch and verify only; prints th
 
 Each step is in the hub's session log (`install_requested`, `install_downloaded` with URL, size and SHA-256,
 `install_checksum_checked`, `install_signature_checked`, `install_launched`, `install_finished` with the exit code,
-`install_cleaned`, or `install_refused` / `install_failed` with the reason). The downloads go to a new folder under
+`install_cleaned`, or `install_refused` / `install_failed` with the reason; `install_interrupted` when the window lost track of an install and its outcome is unknown). The downloads go to a new folder under
 the system temporary folder only; no case or evidence folder is touched. The off switch of the release check
 (`RV_NO_UPDATE_CHECK=1`, or *Check for new releases* unticked) also removes the buttons (a card that is not
 installed says so instead) and turns the command off.

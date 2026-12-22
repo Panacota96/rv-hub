@@ -391,7 +391,7 @@
     "open_logs": "Abrir carpeta de logs",
     "worker_interrupted": "El proceso de trabajo se detuvo de forma inesperada. La carpeta de ejecución está incompleta.",
     "discovery_interrupted": "La búsqueda de herramientas se detuvo de forma inesperada. Actualice la lista para volver a intentarlo.",
-    "install_interrupted": "la tarea en segundo plano terminó sin resultado; compruebe si la herramienta se instaló",
+    "install_interrupted": "%{tool} %{version}: la instalación se detuvo sin dar un resultado. El instalador pudo haber terminado o no; compruebe la lista de herramientas actualizada.",
     "warnings": "Advertencias",
     "lang_all": "Los tres (EN + ES + FR)",
     "case_dir": "Carpeta del caso",
