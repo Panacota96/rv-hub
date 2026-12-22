@@ -163,16 +163,16 @@ también al log de auditoría de la propia ejecución de verificación, como en 
 | Acción | Se registra como |
 | --- | --- |
 | Cambiar de pestaña / de idioma de la interfaz | `ui_tab_selected`, `ui_interface_language_changed` |
-| Actualizar las herramientas, añadir / quitar una carpeta | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed` |
+| Actualizar las herramientas, añadir / quitar una carpeta | `ui_tools_refreshed`, `ui_tools_listed`, `ui_folder_added`, `ui_folder_removed`; `discovery_failed` si la búsqueda de herramientas se detiene sin resultado |
 | Abrir | `ui_launch_clicked`, luego el `tool_launched` del núcleo (herramienta, versión, SHA-256 del exe, firma, caso, pid) |
 | Confirmar una herramienta no fiable | `ui_launch_untrusted_confirmed`, luego el `tool_untrusted_confirmed` del núcleo |
 | Confirmar una apertura sin caso / cancelar el diálogo | `ui_launch_without_case_confirmed`, `ui_launch_cancelled` |
 | Abrir / actualizar / cerrar un caso, crear un caso | `ui_case_opened`, `ui_case_refreshed`, `ui_case_closed`, `ui_create_case_clicked` |
 | Fijar la carpeta de evidencia en la pestaña Caso | `ui_case_evidence_dir_changed` (y `ui_evidence_dir_changed` en la siguiente ejecución de verificación) |
 | Cambiar una opción de Verificar | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
-| Iniciar / cancelar una verificación | `ui_verify_started` (+ `ui_start_clicked` en la ejecución), `ui_cancel_clicked` |
+| Iniciar / cancelar una verificación | `ui_verify_started` (+ `ui_start_clicked` en la ejecución), `ui_cancel_clicked`; `verify_interrupted` si la verificación se detiene sin resultado |
 | Abrir el informe / la carpeta de la ejecución | `ui_report_opened`, `ui_run_folder_opened` |
-| Instalar o actualizar una herramienta, actualizar el hub | `ui_install_clicked` (se abre el diálogo), `ui_install_confirmed` o `ui_install_cancelled`, `ui_release_check_retried` (**Reintentar**), luego los pasos `install_*` del núcleo (URL, tamaño, SHA-256, coincidencia de la suma, firma, pid, código de salida, limpieza); `install_handed_over`, `hub_closing_for_update`; `install_left_running` cuando la ventana se cierra durante el instalador de una herramienta |
+| Instalar o actualizar una herramienta, actualizar el hub | `ui_install_clicked` (se abre el diálogo), `ui_install_confirmed` o `ui_install_cancelled`, `ui_release_check_retried` (**Reintentar**), luego los pasos `install_*` del núcleo (URL, tamaño, SHA-256, coincidencia de la suma, firma, pid, código de salida, limpieza); `install_handed_over`, `hub_closing_for_update`; `install_left_running` cuando la ventana se cierra durante el instalador de una herramienta; `install_interrupted` cuando se desconoce el resultado de una instalación |
 
 ## Ajustes
 
