@@ -26,6 +26,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   covered). Never for an evidence file, never for a case with fewer than two tools' runs. `schemas/hub-case.schema.json`
   lists every reason key (`mail_not_analysed`, `msg_ambiguous` were missing).
 
+## [0.10.1](https://github.com/Panacota96/rv-hub/compare/v0.10.0...v0.10.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **gui:** record what really happened when a guide is opened ([#78](https://github.com/Panacota96/rv-hub/issues/78)) ([3cb541d](https://github.com/Panacota96/rv-hub/commit/3cb541d633b97f7e0e65c6d0990ec83777fc2364))
+* **gui:** report background tasks that stop unexpectedly ([#80](https://github.com/Panacota96/rv-hub/issues/80)) ([b547975](https://github.com/Panacota96/rv-hub/commit/b547975ad34ca6688749682b21bed83caef7f1c8))
+
 ## [0.10.0](https://github.com/Panacota96/rv-hub/compare/v0.9.0...v0.10.0) (2026-12-20)
 
 
