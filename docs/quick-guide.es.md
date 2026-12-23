@@ -418,7 +418,7 @@ una carpeta de caso (`verify-case`).
 
 **Cómo leer el resultado:** el código de salida 0 significa que el sello de tiempo se obtuvo y se registró. El código
 de salida 1 significa que no se pudo alcanzar la autoridad; no cambió nada, así que inténtelo más tarde. El código de
-salida 3 significa que el log falta o está roto; no se añade ningún sello de tiempo a un log roto. El sello de tiempo
+salida 3 significa que el log falta o está roto; no se añade ningún sello de tiempo a un log con la cadena rota. El sello de tiempo
 prueba cuándo existía el log de verificación. Solo es cualificado según eIDAS si la dirección de la TSA es la de un
 prestador cualificado de servicios de confianza (QTSP) incluido en una lista de confianza de la UE; la dirección por
 defecto (DigiCert) no lo es (*to be verified*: por verificar con un abogado para cada presentación).
