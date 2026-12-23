@@ -122,6 +122,22 @@ pub struct GuiState {
     pub codes: Vec<String>,
     /// Per-item results of the current or last verification.
     pub items: Vec<ItemLine>,
+    /// Trusted timestamp of the last run: off | ok | pending.
+    pub run_timestamp: String,
+    /// The timestamp choice last written to the audit actions (the address field edits `tsa_url` directly).
+    pub(super) noted_timestamp: (bool, String),
+    /// Until the examiner picks a report language, it follows the interface language.
+    pub(super) lang_chosen: bool,
+    /// Report language of the last run: `lang` can change while it runs.
+    pub(super) run_lang: String,
+}
+
+/// What the whole verification says, from the worst item verdict.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Ok,
+    Attention,
+    Problem,
 }
 
 impl Default for GuiState {
@@ -151,6 +167,10 @@ impl Default for GuiState {
             case_dir: String::new(),
             codes: vec![],
             items: vec![],
+            run_timestamp: "off".into(),
+            noted_timestamp: (true, rv_hub_core::trust::DEFAULT_TSA.into()),
+            lang_chosen: false,
+            run_lang: "en".into(),
         }
     }
 }
@@ -201,6 +221,7 @@ impl GuiState {
     }
 
     pub fn set_lang(&mut self, l: &str) {
+        self.lang_chosen = true;
         if self.lang != l {
             self.lang = l.to_string();
             self.note("ui_language_changed", json!({"lang": l}));
@@ -260,6 +281,98 @@ impl GuiState {
             self.ui_lang = l.to_string();
             self.note("ui_interface_language_changed", json!({"ui_lang": l}));
         }
+        self.follow_interface_language();
+    }
+
+    /// The reports are in the language of the window until the examiner picks one.
+    pub fn follow_interface_language(&mut self) {
+        if !self.lang_chosen && self.lang != self.ui_lang {
+            self.lang.clone_from(&self.ui_lang);
+            self.note(
+                "ui_language_changed",
+                json!({"lang": self.lang, "follows_interface": true}),
+            );
+        }
+    }
+
+    /// The worst verdict of the finished items and the items that have it; None while there is no result.
+    pub fn verdict(&self) -> Option<(Verdict, Vec<&ItemLine>)> {
+        self.outcome.as_ref()?;
+        let with = |s: &str| {
+            self.items
+                .iter()
+                .filter(|i| i.status == s)
+                .collect::<Vec<_>>()
+        };
+        let (problems, attention) = (with("problem"), with("attention"));
+        Some(if !problems.is_empty() {
+            (Verdict::Problem, problems)
+        } else if !attention.is_empty() {
+            (Verdict::Attention, attention)
+        } else {
+            (Verdict::Ok, vec![])
+        })
+    }
+
+    /// "Problem found in 1 of 5 items: case-log.jsonl"
+    pub fn verdict_text(&self) -> Option<(Verdict, String)> {
+        let (verdict, items) = self.verdict()?;
+        let key = match verdict {
+            Verdict::Ok => "result_ok",
+            Verdict::Attention => "result_attention",
+            Verdict::Problem => "result_problem",
+        };
+        const NAMED: usize = 5;
+        let mut names: Vec<&str> = items.iter().take(NAMED).map(|i| i.label.as_str()).collect();
+        if items.len() > NAMED {
+            names.push("\u{2026}");
+        }
+        Some((
+            verdict,
+            self.tr(key)
+                .replace("%{count}", &items.len().to_string())
+                .replace("%{total}", &self.items.len().to_string())
+                .replace("%{items}", &names.join(", ")),
+        ))
+    }
+
+    /// "High 1 \u{00B7} Medium 3 \u{00B7} Low 0 \u{00B7} Informational 1"
+    pub fn severity_text(&self, o: &Outcome) -> String {
+        let c = i18n::catalog(&self.ui_lang);
+        [
+            ("high", o.high),
+            ("medium", o.medium),
+            ("low", o.low),
+            ("info", o.info),
+        ]
+        .map(|(k, n)| format!("{} {}", c.severity(k), n))
+        .join(" \u{00B7} ")
+    }
+
+    /// The folder of the last run, and whether it is inside the verified case. A case whose log is broken is
+    /// not written to: its run goes to the output folder.
+    pub fn run_folder(&self) -> Option<(PathBuf, bool)> {
+        let logs = &self.outcome.as_ref()?.log_dir;
+        let logs = std::path::absolute(logs).unwrap_or_else(|_| logs.clone());
+        let case = rv_hub_core::case::normalize(Path::new(self.case_dir.trim()));
+        let inside = rv_hub_core::case::normalize(&logs).starts_with(&case);
+        // <case>/runs/rv-hub/<RUN-ID>/logs, or <out>/logs/<RUN-ID> beside <out>/reports/<RUN-ID>.
+        let folder = if logs.file_name().is_some_and(|n| n == "logs") {
+            logs.parent().map(Path::to_path_buf).unwrap_or(logs)
+        } else {
+            logs
+        };
+        Some((folder, inside))
+    }
+
+    /// The last verification found a problem in this run of the case it verified.
+    pub fn run_has_problem(&self, tool: &str, run_id: &str) -> bool {
+        self.outcome.is_some()
+            && self.items.iter().any(|i| {
+                i.kind == ItemKind::Run
+                    && i.status == "problem"
+                    && i.label == format!("{tool} / {run_id}")
+            })
     }
 
     pub fn set_jurisdiction(&mut self, j: &str) {
@@ -271,9 +384,10 @@ impl GuiState {
 
     pub fn set_timestamp(&mut self, on: bool, url: &str) {
         let url = url.trim().to_string();
-        if self.timestamp != on || self.tsa_url != url {
-            self.timestamp = on;
-            self.tsa_url = url.clone();
+        self.timestamp = on;
+        self.tsa_url = url.clone();
+        if self.noted_timestamp != (on, url.clone()) {
+            self.noted_timestamp = (on, url.clone());
             self.note(
                 "ui_timestamp_changed",
                 json!({"enabled": on, "tsa_url": url}),
@@ -467,6 +581,7 @@ impl GuiState {
     }
 
     pub fn start(&mut self) {
+        self.run_lang.clone_from(&self.lang);
         self.phase = Phase::Running;
         self.progress = Progress::default();
         self.current_item.clear();
@@ -474,6 +589,7 @@ impl GuiState {
         self.outcome = None;
         self.codes.clear();
         self.items.clear();
+        self.run_timestamp = "off".into();
         // Recorded actions now belong to this run's audit log.
         self.ui_actions.clear();
     }
@@ -550,6 +666,7 @@ impl GuiState {
                 self.warnings
                     .push(format!("{}: {}", path.as_deref().unwrap_or("-"), message))
             }
+            Event::Timestamp { status, .. } => self.run_timestamp = status.clone(),
             Event::RunFinished {
                 items,
                 errors,
@@ -565,10 +682,10 @@ impl GuiState {
             } => {
                 self.progress.elapsed_ms = *elapsed_ms;
                 self.progress.eta_ms = None;
-                let lang = if self.lang == "all" {
+                let lang = if self.run_lang == "all" {
                     "en".to_string()
                 } else {
-                    self.lang.clone()
+                    self.run_lang.clone()
                 };
                 self.outcome = Some(Outcome {
                     items: *items,
@@ -725,6 +842,136 @@ mod tests {
         let start = &cfg.preamble.last().unwrap().1;
         assert_eq!(start["tsa_ca"], json!(bundle.display().to_string()));
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    fn finished(items: &[(ItemKind, &str, &str)], log_dir: &str) -> GuiState {
+        GuiState {
+            case_dir: "C:/cases/A".into(),
+            items: items
+                .iter()
+                .enumerate()
+                .map(|(i, (kind, label, status))| ItemLine {
+                    index: i as u64 + 1,
+                    kind: *kind,
+                    label: label.to_string(),
+                    status: status.to_string(),
+                    findings: vec![],
+                })
+                .collect(),
+            outcome: Some(Outcome {
+                items: items.len() as u64,
+                high: 1,
+                medium: 3,
+                log_dir: PathBuf::from(log_dir),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_result_says_the_worst_verdict_and_names_the_items() {
+        let mut s = finished(
+            &[
+                (ItemKind::CaseLog, "case-log.jsonl", "problem"),
+                (ItemKind::Run, "rv-pdfauth / R1", "attention"),
+                (ItemKind::Run, "rv-pdfauth / R2", "ok"),
+            ],
+            "C:/cases/A/runs/rv-hub/R/logs",
+        );
+        let (v, text) = s.verdict_text().unwrap();
+        assert_eq!(v, Verdict::Problem);
+        assert!(text.contains("1 of 3") && text.contains("case-log.jsonl"));
+        assert!(!text.contains("%{"), "{text}");
+        s.items[0].status = "ok".into();
+        let (v, text) = s.verdict_text().unwrap();
+        assert_eq!(v, Verdict::Attention);
+        assert!(text.contains("rv-pdfauth / R1"));
+        s.items[1].status = "ok".into();
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Ok);
+        let o = s.outcome.clone().unwrap();
+        assert_eq!(
+            s.severity_text(&o),
+            "High 1 \u{b7} Medium 3 \u{b7} Low 0 \u{b7} Informational 0"
+        );
+        s.outcome = None;
+        assert!(s.verdict_text().is_none(), "no result, no verdict");
+    }
+
+    #[test]
+    fn only_the_run_with_a_problem_is_marked() {
+        let mut s = finished(
+            &[
+                (ItemKind::Run, "rv-pdfauth / R1", "problem"),
+                (ItemKind::Run, "rv-pdfauth / R2", "attention"),
+            ],
+            "C:/cases/A/runs/rv-hub/R/logs",
+        );
+        assert!(s.run_has_problem("rv-pdfauth", "R1"));
+        assert!(!s.run_has_problem("rv-pdfauth", "R2"));
+        assert!(!s.run_has_problem("rv-imgauth", "R1"));
+        s.set_case_dir("C:/cases/B");
+        assert!(!s.run_has_problem("rv-pdfauth", "R1"), "another case");
+    }
+
+    #[test]
+    fn the_run_folder_is_the_one_really_written() {
+        let inside = finished(&[], "C:/cases/A/runs/rv-hub/R/logs");
+        let (folder, in_case) = inside.run_folder().unwrap();
+        assert!(folder.ends_with("runs/rv-hub/R") && in_case);
+        // A broken case is not written to: the run goes to the output folder.
+        let outside = finished(&[], "C:/work/rakvor-out/logs/R");
+        let (folder, in_case) = outside.run_folder().unwrap();
+        assert!(folder.ends_with("logs/R") && !in_case);
+    }
+
+    #[test]
+    fn report_language_follows_the_window_until_chosen() {
+        let mut s = GuiState::default();
+        s.set_ui_lang("fr");
+        assert_eq!(s.lang, "fr");
+        assert!(s.ui_actions.iter().any(|(a, d)| a == "ui_language_changed"
+            && d["lang"] == "fr"
+            && d["follows_interface"] == true));
+        // The report opened is the one the run wrote, also when the window changes language meanwhile.
+        s.start();
+        s.set_ui_lang("es");
+        s.apply(&Event::RunFinished {
+            items: 1,
+            bytes: 1,
+            errors: 0,
+            elapsed_ms: 1,
+            high: 0,
+            medium: 0,
+            low: 0,
+            info: 0,
+            report_dir: "out/reports/R".into(),
+            log_dir: "out/logs/R".into(),
+            cancelled: false,
+        });
+        let report = &s.outcome.as_ref().unwrap().report;
+        assert!(report.ends_with("statistics.fr.html"), "{report:?}");
+        s.set_lang("en");
+        s.set_ui_lang("fr");
+        assert_eq!(s.lang, "en", "the examiner's choice stays");
+    }
+
+    #[test]
+    fn a_tsa_address_edited_in_place_is_audited_once() {
+        // The field writes tsa_url on every key press and calls set_timestamp when it loses the focus.
+        let mut s = GuiState {
+            tsa_url: "http://tsa.example".into(),
+            ..Default::default()
+        };
+        s.set_timestamp(true, "http://tsa.example");
+        s.set_timestamp(true, "http://tsa.example");
+        let n: Vec<_> = s
+            .ui_actions
+            .iter()
+            .filter(|(a, _)| a == "ui_timestamp_changed")
+            .collect();
+        assert_eq!(n.len(), 1);
+        assert_eq!(n[0].1["tsa_url"], "http://tsa.example");
     }
 
     #[test]

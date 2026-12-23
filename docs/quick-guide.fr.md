@@ -57,11 +57,13 @@ d'audit de l'exécution de vérification elle-même à son démarrage.
 | **Parcourir…** à côté de **Créer une affaire** (et **Créer une affaire**) | Lance RV HashInv sur un dossier vide : l'outil d'enregistrement crée `case.json` ; RV Hub ne l'écrit jamais. | `ui_create_case_clicked` |
 | **Parcourir…** à côté de **Copies des scellés dans** | Le dossier où sont maintenant les scellés, quand ils ne sont plus à leur chemin enregistré (partagé avec l'onglet Vérifier). | `ui_case_evidence_dir_changed` |
 | **Ouvrir %{tool}** (un par étape suggérée, par exemple **Ouvrir RV Timeline**) | Ouvre l'outil suggéré sur l'affaire. | `ui_launch_clicked`, puis `tool_launched` |
+| **Aller à Vérifier** (première étape quand le journal de l'affaire est rompu) | Ouvre l'onglet Vérifier sur cette affaire. | `ui_tab_selected` |
+| **Copier la commande** (sous un horodatage en attente) | Copie la commande `timestamp` de cette exécution, à coller dans un terminal une fois en ligne. Rien n'est lancé. | - |
 | **Hacher aussi à nouveau les scellés enregistrés** (onglet Vérifier) | Relit chaque élément enregistré et le compare avec le registre. | `ui_rehash_changed` |
 | **Demander aussi à l'outil de chaque exécution de vérifier ses journaux (outils installés et signés par Rakvor)** | Le contrôle croisé (activé par défaut). | `ui_crosscheck_changed` |
 | **Parcourir…** à côté de **AC de l'horodatage** | Contrôle aussi la chaîne de certificats de la TSA de chaque jeton par rapport à ces racines. | `ui_tsa_ca_changed` |
 | Cases des algorithmes (*2. Algorithmes d'empreinte (1 ou 2)*), langue des rapports, expert, référence | Les réglages de l'exécution de vérification. | `ui_hash_selection_changed`, `ui_language_changed` |
-| **Horodatage RFC 3161** (case et adresse, *4. Confiance*) et **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Horodater le journal d'audit de l'exécution de vérification (qualifié eIDAS seulement avec un prestataire qualifié, voir la tâche 6) ; signer chaque PDF avec votre certificat (son **Mot de passe du certificat** reste en mémoire seulement, jamais journalisé). La fiche de possession se choisit dans la même section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
+| **Horodatage RFC 3161** : **Le demander (n'envoie qu'une empreinte)** (case) et l'adresse de la TSA (*4. Confiance*) et **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Horodater le journal d'audit de l'exécution de vérification (qualifié eIDAS seulement avec un prestataire qualifié, voir la tâche 6) ; signer chaque PDF avec votre certificat (son **Mot de passe du certificat** reste en mémoire seulement, jamais journalisé). La fiche de possession se choisit dans la même section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
 | **Lancer la vérification** | Lance la vérification avec les réglages affichés. | `ui_verify_started` (et `ui_start_clicked` dans l'exécution) |
 | **Annuler** | Arrête la vérification. | `ui_cancel_clicked` |
 | **Ouvrir le rapport**, **Ouvrir le dossier de l'exécution** | Ouvrent la page de statistiques ou `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
@@ -152,7 +154,7 @@ Vérifie toute l'affaire : le journal de l'affaire, le journal d'audit et les so
 | **Demander aussi à l'outil de chaque exécution de vérifier ses journaux (outils installés et signés par Rakvor)** | Demande à l'outil de chaque exécution (installé et signé par Rakvor) de vérifier aussi ses journaux, et signale un désaccord. | Facultatif (par défaut : cochée) | Cochez ou décochez. | - |
 | **AC de l'horodatage** | Certificats racine PEM ou DER pour vérifier la chaîne du certificat de l'autorité d'horodatage de chaque jeton (--tsa-ca). | Facultatif (par défaut : vide (chaîne non vérifiée)) | Un fichier .pem, .crt, .cer ou .der, ou Parcourir... ; laissez vide pour ne pas vérifier la chaîne. | Un fichier inexistant ou illisible : le lancement est refusé avec un message. |
 | **2. Algorithmes d'empreinte (1 ou 2)** | Les algorithmes d'empreinte du nouveau hachage et des fichiers de l'exécution. | Obligatoire | Cochez un ou deux parmi md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 au départ) ; avec deux cochés, les autres sont désactivés. | Aucun algorithme ou plus de deux (la dernière case ne peut pas être décochée). |
-| **Langue des rapports** | Langue des rapports : English, Español, Français ou les trois. | Facultatif (par défaut : anglais) | Choisissez dans la liste. | - |
+| **Langue des rapports** | Langue des rapports : English, Español, Français ou les trois. | Facultatif (par défaut : La langue de l'interface) | Choisissez dans la liste. | - |
 | **Dossier de sortie si le journal de l'affaire est rompu** | Où l'exécution est écrite seulement si le journal de l'affaire est rompu ; sinon elle va toujours dans le dossier de l'affaire. | Facultatif (par défaut : rakvor-out) | Un chemin de dossier, par exemple D:\rakvor-out. | - |
 | **Expert** | Votre nom tel qu'il figure dans le journal d'audit et les rapports. | Facultatif (par défaut : votre utilisateur Windows) | Texte libre, par exemple Expert 1. | - |
 | **Référence de l'affaire** | La référence de l'affaire, comparée à case.json. | Facultatif (par défaut : vide (la référence de case.json)) | Texte, par exemple CASE-2026-014 ; laissez vide pour utiliser la référence de l'affaire. | Une référence d'une autre affaire est refusée. |
@@ -163,7 +165,7 @@ Vérifie toute l'affaire : le journal de l'affaire, le journal d'audit et les so
 | **Lancer la vérification** | Lance la vérification avec les réglages affichés ; ils sont verrouillés pendant l'exécution. | Bouton | Cliquez (actif quand Dossier de l'affaire est rempli). | - |
 | **Annuler** | Arrête la vérification après l'élément en cours ; des rapports partiels sont écrits et l'annulation figure dans le journal d'audit. | Bouton | Cliquez (affiché pendant l'exécution). | - |
 | **Ouvrir le rapport** | Ouvre la page de statistiques (rapport HTML) de l'exécution. | Bouton | Cliquez après l'exécution. | - |
-| **Ouvrir le dossier de l'exécution** | Ouvre &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;. | Bouton | Cliquez après l'exécution. | - |
+| **Ouvrir le dossier de l'exécution** | Ouvre le dossier des résultats : &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;, ou le dossier de sortie quand le journal de l'affaire est rompu. | Bouton | Cliquez après l'exécution. | - |
 
 Ce qu'il écrit et affiche:
 

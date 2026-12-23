@@ -58,11 +58,13 @@ auditoría de la propia ejecución de verificación cuando empieza.
 | **Examinar…** junto a **Crear caso** (y **Crear caso**) | Inicia RV HashInv sobre una carpeta vacía: la herramienta de ingreso crea `case.json`; RV Hub nunca lo escribe. | `ui_create_case_clicked` |
 | **Examinar…** junto a **Copias de la evidencia en** | La carpeta donde está ahora la evidencia, cuando ya no está en su ruta registrada (compartida con la pestaña Verificar). | `ui_case_evidence_dir_changed` |
 | **Abrir %{tool}** (uno por paso sugerido, por ejemplo **Abrir RV Timeline**) | Abre la herramienta sugerida sobre el caso. | `ui_launch_clicked`, luego `tool_launched` |
+| **Ir a Verificar** (primer paso cuando el registro del caso está roto) | Abre la pestaña Verificar con este caso. | `ui_tab_selected` |
+| **Copiar comando** (bajo un sello de tiempo pendiente) | Copia el comando `timestamp` de esa ejecución, para pegarlo en una terminal con conexión. No se ejecuta nada. | - |
 | **Recalcular también el hash de las evidencias registradas** (pestaña Verificar) | Vuelve a leer cada elemento registrado y lo compara con el registro. | `ui_rehash_changed` |
 | **Pedir también a la herramienta de cada ejecución que verifique sus registros (herramientas instaladas y firmadas por Rakvor)** | La verificación cruzada (activada por defecto). | `ui_crosscheck_changed` |
 | **Examinar…** junto a **CA de la TSA** | Comprueba también la cadena de certificados de la TSA de cada token contra esas raíces. | `ui_tsa_ca_changed` |
 | Casillas de algoritmos de hash (*2. Algoritmos de hash (elija 1 o 2)*), idioma de los informes, perito, id del caso | Los ajustes de la ejecución de verificación. | `ui_hash_selection_changed`, `ui_language_changed` |
-| **Sello de tiempo RFC 3161** (casilla y dirección, *4. Confianza*) y **Examinar…** junto a **Certificado de firma (.p12/.pfx)** | Sellar el log de auditoría de la ejecución de verificación; firmar cada PDF con su certificado (su **Contraseña del certificado** solo se guarda en memoria y nunca se registra). El formato de custodia se elige en la misma sección. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
+| **Sello de tiempo RFC 3161**: **Solicitarlo (envía solo un hash)** (casilla) y la dirección de la TSA (*4. Confianza*) y **Examinar…** junto a **Certificado de firma (.p12/.pfx)** | Sellar el log de auditoría de la ejecución de verificación; firmar cada PDF con su certificado (su **Contraseña del certificado** solo se guarda en memoria y nunca se registra). El formato de custodia se elige en la misma sección. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
 | **Iniciar verificación** | Inicia la verificación con los ajustes mostrados. | `ui_verify_started` (y `ui_start_clicked` en la ejecución) |
 | **Cancelar** | Detiene la verificación. | `ui_cancel_clicked` |
 | **Abrir informe**, **Abrir carpeta de la ejecución** | Abren la página de estadísticas o `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
@@ -153,7 +155,7 @@ Verifica todo el caso: el registro del caso, el registro de auditoría y las sal
 | **Pedir también a la herramienta de cada ejecución que verifique sus registros (herramientas instaladas y firmadas por Rakvor)** | Pide a la herramienta de cada ejecución (instalada y firmada por Rakvor) que verifique también sus registros, e informa si no coincide. | Opcional (por defecto: marcada) | Marque o desmarque. | - |
 | **CA de la TSA** | Certificados raíz PEM o DER para comprobar la cadena del certificado de la TSA de cada sello de tiempo (--tsa-ca). | Opcional (por defecto: vacío (cadena no comprobada)) | Un archivo .pem, .crt, .cer o .der, o Examinar...; déjelo vacío para no comprobar la cadena. | Un archivo que no existe o no se puede leer: el inicio se rechaza con un mensaje. |
 | **2. Algoritmos de hash (elija 1 o 2)** | Los algoritmos de hash del recálculo y de los archivos de la propia ejecución. | Obligatorio | Marque uno o dos de md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 al inicio); con dos marcados los demás se desactivan. | Ningún algoritmo o más de dos (la última casilla no se puede desmarcar). |
-| **Idioma de los informes** | Idioma de los informes: English, Español, Français o los tres. | Opcional (por defecto: inglés) | Elija en la lista. | - |
+| **Idioma de los informes** | Idioma de los informes: English, Español, Français o los tres. | Opcional (por defecto: El idioma de la interfaz) | Elija en la lista. | - |
 | **Carpeta de salida si el registro del caso está roto** | Dónde se escribe la ejecución solo si el registro del caso está roto; si no, siempre va a la carpeta del caso. | Opcional (por defecto: rakvor-out) | Una ruta de carpeta, por ejemplo D:\rakvor-out. | - |
 | **Perito** | Su nombre tal como queda en el registro de auditoría y en los informes. | Opcional (por defecto: su usuario de Windows) | Texto libre, por ejemplo Perito 1. | - |
 | **ID del caso** | El identificador del caso, comprobado con case.json. | Opcional (por defecto: vacío (el ID de case.json)) | Texto, por ejemplo CASE-2026-014; déjelo vacío para usar el ID del propio caso. | Un ID de otro caso se rechaza. |
@@ -164,7 +166,7 @@ Verifica todo el caso: el registro del caso, el registro de auditoría y las sal
 | **Iniciar verificación** | Inicia la verificación con los ajustes mostrados; quedan bloqueados mientras corre. | Botón | Haga clic (activo cuando Carpeta del caso está rellena). | - |
 | **Cancelar** | Detiene la verificación tras el elemento en curso; se escriben informes parciales y la cancelación queda en el registro de auditoría. | Botón | Haga clic (aparece mientras corre). | - |
 | **Abrir informe** | Abre la página de estadísticas (informe HTML) de la ejecución. | Botón | Haga clic después de la ejecución. | - |
-| **Abrir carpeta de la ejecución** | Abre &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;. | Botón | Haga clic después de la ejecución. | - |
+| **Abrir carpeta de la ejecución** | Abre la carpeta de los resultados: &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;, o la carpeta de salida cuando el registro del caso está roto. | Botón | Haga clic después de la ejecución. | - |
 
 Qué escribe y muestra:
 

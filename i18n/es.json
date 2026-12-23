@@ -353,6 +353,19 @@
     "intake_date": "Registrado en la recepción (UTC)"
   },
   "ui": {
+    "result_ok": "No se encontró ningún problema en los %{total} elementos revisados",
+    "result_attention": "Por revisar: atención en %{count} de %{total} elementos: %{items}",
+    "result_problem": "PROBLEMA ENCONTRADO: la verificación falló en %{count} de %{total} elementos: %{items}",
+    "items_not_processed": "elementos no se pudieron procesar",
+    "run_folder": "Resultados en",
+    "run_outside_case": "El registro del caso está roto, así que no se agregó nada a la carpeta del caso.",
+    "need_case_folder": "Elija una carpeta de caso para empezar.",
+    "drop_a_folder": "Suelte la carpeta del caso, no un archivo.",
+    "st_verify_problem": "PROBLEMA en la última verificación",
+    "suggest_verify_broken": "El registro del caso no supera la verificación: revise el caso antes de cualquier otro paso.",
+    "go_to_verify": "Ir a Verificar",
+    "copy_command": "Copiar comando",
+    "tsa_request": "Solicitarlo (envía solo un hash)",
     "window_title": "RV Hub",
     "audit_note": "Cada acción queda registrada en un log de auditoría encadenado: al verificarlo se detecta una entrada editada, borrada o reordenada.",
     "evidence": "1. Carpeta del caso",
@@ -830,7 +843,7 @@
           "meaning": "Idioma de los informes: English, Español, Français o los tres.",
           "input": "Elija en la lista.",
           "required": "no",
-          "default": "inglés"
+          "default": "El idioma de la interfaz"
         },
         "out_dir": {
           "meaning": "Dónde se escribe la ejecución solo si el registro del caso está roto; si no, siempre va a la carpeta del caso.",
@@ -894,7 +907,7 @@
           "required": "button"
         },
         "open_run_folder": {
-          "meaning": "Abre <CASE>\\runs\\rv-hub\\<RUN-ID>.",
+          "meaning": "Abre la carpeta de los resultados: <CASE>\\runs\\rv-hub\\<RUN-ID>, o la carpeta de salida cuando el registro del caso está roto.",
           "input": "Haga clic después de la ejecución.",
           "required": "button"
         }

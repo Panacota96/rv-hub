@@ -3,6 +3,7 @@
 //! time (texts from i18n "ui").
 
 use crate::help::Help;
+use crate::state::verify::Verdict;
 use crate::state::{
     Badge, CaseModel, HubState, InstallButton, LaunchEnv, LaunchTarget, Phase, ReleaseCheck, Tab,
     Tone, ToolCard, install_control, status_key,
@@ -251,6 +252,14 @@ impl HubApp {
         }
         self.case_evidence_entry
             .clone_from(&self.state.verify.evidence_dir);
+    }
+
+    /// The Verify case folder as typed, before its field lost the focus.
+    fn commit_verify_case_entry(&mut self) {
+        let entry = self.verify_case_entry.trim().trim_matches('"').to_string();
+        if !entry.is_empty() && entry != self.state.verify.case_dir {
+            self.state.verify.set_case_dir(&entry);
+        }
     }
 
     fn commit_verify_evidence_entry(&mut self) -> bool {
@@ -509,6 +518,7 @@ impl HubApp {
     }
 
     fn start_verify(&mut self, ctx: &egui::Context) {
+        self.commit_verify_case_entry();
         // A bad evidence folder blocks the start only when the re-hash uses it: with the re-hash off
         // the field is disabled and the run never reads it (Codex review on #73).
         if !self.commit_entries() && self.state.verify.rehash {
@@ -1392,6 +1402,28 @@ impl HubApp {
 
     // ---- Case tab -----------------------------------------------------------------------------------------
 
+    /// A folder dropped on any tab is opened as the case (Verify follows the open case).
+    fn take_dropped_case(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        if dropped.is_empty() {
+            return;
+        }
+        let Some(d) = dropped.iter().find(|p| p.is_dir()) else {
+            self.state.warn(self.state.tr("drop_a_folder"));
+            return;
+        };
+        if self.state.open_case(&d.display().to_string()) && self.state.tab == Tab::Tools {
+            self.state.set_tab(Tab::Case);
+        }
+        self.sync_entries();
+    }
+
     fn case_tab(&mut self, ui: &mut egui::Ui) {
         Self::section_title(ui, self.help.field_label("case", "case_folder"));
         // Wrapped rows: at the minimum window size the buttons go to the next line instead of being cut off
@@ -1449,18 +1481,6 @@ impl HubApp {
                 }
             }
         });
-        // A folder dropped on the window is opened as the case.
-        let dropped: Option<PathBuf> = ui.ctx().input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .find(|p| p.is_dir())
-        });
-        if let Some(d) = dropped {
-            self.state.open_case(&d.display().to_string());
-            self.sync_entries();
-        }
         ui.horizontal_wrapped(|ui| {
             ui.label(self.help.field_label("case", "create_case"));
             let r = ui.add(
@@ -1582,7 +1602,11 @@ impl HubApp {
                             "st_running" | "st_cancelled" => AMBER,
                             _ => RED,
                         };
-                        ui.colored_label(st, tr(r.status_key));
+                        if self.state.verify.run_has_problem(&r.tool, &r.run_id) {
+                            ui.colored_label(RED, tr("st_verify_problem"));
+                        } else {
+                            ui.colored_label(st, tr(r.status_key));
+                        }
                         ui.end_row();
                     }
                 });
@@ -1605,8 +1629,14 @@ impl HubApp {
             }
         });
         Self::section_title(ui, tr("problems_title"));
+        let log_broken = c.view.case_log_intact == Some(false);
+        if log_broken {
+            ui.colored_label(RED, format!("• {}", tr("case_log_broken")));
+        }
         if c.view.problems.is_empty() {
-            ui.weak(tr("no_problems"));
+            if !log_broken {
+                ui.weak(tr("no_problems"));
+            }
         } else {
             for p in &c.view.problems {
                 ui.colored_label(AMBER, format!("• {p}"));
@@ -1709,6 +1739,22 @@ impl HubApp {
     fn suggestions(&mut self, ui: &mut egui::Ui, c: &CaseModel) {
         let title = rv_hub_core::i18n::catalog(&self.state.ui_lang).text("suggest", "title");
         Self::section_title(ui, title);
+        // A broken case log comes before any other step.
+        if c.view.case_log_intact == Some(false) {
+            let mut go = false;
+            Self::card_frame().show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new("»").color(RED).strong());
+                    ui.label(self.state.tr("suggest_verify_broken"));
+                    go = ui.button(self.state.tr("go_to_verify")).clicked();
+                });
+            });
+            ui.add_space(4.0);
+            if go {
+                self.state.set_tab(Tab::Verify);
+            }
+        }
         if c.suggestions.is_empty() {
             ui.weak(self.state.tr("no_suggestions"));
             return;
@@ -1743,7 +1789,7 @@ impl HubApp {
                             {
                                 launch = Some(i);
                             }
-                        } else {
+                        } else if s.tool != rv_hub_core::TOOL_NAME {
                             ui.weak(
                                 self.state
                                     .trf("suggest_not_installed", &[("tool", &s.tool)]),
@@ -1753,6 +1799,14 @@ impl HubApp {
                 });
                 if s.action == Action::Timestamp {
                     ui.weak(self.state.tr("suggest_timestamp_hint"));
+                    for command in timestamp_commands(&c.view.dir, s) {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button(self.state.tr("copy_command")).clicked() {
+                                ui.ctx().copy_text(command.clone());
+                            }
+                            ui.monospace(&command);
+                        });
+                    }
                 }
             });
             ui.add_space(4.0);
@@ -1981,6 +2035,7 @@ impl HubApp {
         let v = &mut self.state.verify;
         let tr = |k: &str| v.tr(k);
         let (l_co, l_fr, l_tsa, l_browse) = (tr("jur_co"), tr("jur_fr"), tr("tsa"), tr("browse"));
+        let l_tsa_request = tr("tsa_request");
         let (l_jur, l_cert, l_pass) = (
             help.field_label("verify", "jurisdiction"),
             help.field_label("verify", "sign_cert"),
@@ -2013,11 +2068,13 @@ impl HubApp {
                         v.set_jurisdiction(j);
                     }
                     ui.end_row();
+                    let mut on = v.timestamp;
+                    let mut url = v.tsa_url.clone();
                     ui.label(l_tsa);
+                    let c = help.field_tip(ui.checkbox(&mut on, l_tsa_request), "verify", "tsa");
+                    ui.end_row();
+                    ui.label("");
                     ui.horizontal(|ui| {
-                        let mut on = v.timestamp;
-                        let mut url = v.tsa_url.clone();
-                        let c = help.field_tip(ui.checkbox(&mut on, ""), "verify", "tsa");
                         let t = ui.add_enabled(
                             on,
                             egui::TextEdit::singleline(&mut url).desired_width(220.0),
@@ -2090,13 +2147,20 @@ impl HubApp {
                 )
                 .fill(BLUE)
                 .min_size(egui::vec2(160.0, 28.0));
-                let r = ui.add_enabled(self.state.verify.can_start(), start);
+                // A folder still being typed enables Start too: a disabled button would lose the first click.
+                let typed = !self.verify_case_entry.trim().is_empty();
+                let r = ui.add_enabled(self.state.verify.can_start() || typed, start);
                 if self.help.field_tip(r, "verify", "start").clicked() {
                     let ctx = ui.ctx().clone();
                     self.start_verify(&ctx);
                 }
             }
-            ui.weak(self.state.verify.out_dir_display());
+            if self.verify_case_entry.trim().is_empty() {
+                ui.weak(self.state.tr("need_case_folder"));
+            } else if self.state.verify.outcome.is_none() {
+                // After a run, the result names the folder it was really written to.
+                ui.weak(self.state.verify.out_dir_display());
+            }
         });
         ui.add_space(6.0);
         let v = &self.state.verify;
@@ -2125,19 +2189,39 @@ impl HubApp {
                     } else {
                         v.tr("done")
                     };
-                    ui.label(egui::RichText::new(title).color(CYAN).strong());
+                    ui.label(egui::RichText::new(title).strong());
+                    if let Some((verdict, text)) = v.verdict_text() {
+                        let color = match verdict {
+                            Verdict::Ok => GREEN,
+                            Verdict::Attention => AMBER,
+                            Verdict::Problem => RED,
+                        };
+                        ui.label(egui::RichText::new(text).color(color).strong().size(16.0));
+                    }
                     ui.label(format!(
                         "{} {} · {} {} · {}",
                         o.items,
                         v.tr("files"),
                         o.errors,
-                        v.tr("errors"),
-                        label_value(
-                            &v.ui_lang,
-                            &v.tr("findings"),
-                            &format!("{} / {} / {} / {}", o.high, o.medium, o.low, o.info)
-                        )
+                        v.tr("items_not_processed"),
+                        label_value(&v.ui_lang, &v.tr("findings"), &v.severity_text(&o))
                     ));
+                    let ts = v.tr(match v.run_timestamp.as_str() {
+                        "ok" => "ts_obtained",
+                        "off" => "ts_off",
+                        _ => "ts_pending",
+                    });
+                    ui.label(label_value(&v.ui_lang, &v.tr("tsa"), &ts));
+                    if let Some((folder, in_case)) = v.run_folder() {
+                        if !in_case {
+                            ui.colored_label(AMBER, v.tr("run_outside_case"));
+                        }
+                        ui.label(label_value(
+                            &v.ui_lang,
+                            &v.tr("run_folder"),
+                            &folder.display().to_string(),
+                        ));
+                    }
                     if !v.codes.is_empty() {
                         ui.label(label_value(&v.ui_lang, &v.tr("codes"), &v.codes.join(", ")));
                     }
@@ -2153,6 +2237,7 @@ impl HubApp {
         }
         if !v.warnings.is_empty() {
             egui::CollapsingHeader::new(format!("{} ({})", v.tr("warnings"), v.warnings.len()))
+                .default_open(true)
                 .show(ui, |ui| {
                     for w in &v.warnings {
                         ui.label(w);
@@ -2200,7 +2285,13 @@ impl HubApp {
                         _ => ("verdict_running", GREY),
                     };
                     ui.colored_label(c, tr(k));
-                    ui.label(i.findings.join(", "));
+                    ui.vertical(|ui| {
+                        let cat = rv_hub_core::i18n::catalog(&self.state.ui_lang);
+                        for code in &i.findings {
+                            let (title, _, _) = cat.finding(code, &Default::default());
+                            ui.label(title).on_hover_text(code);
+                        }
+                    });
                     ui.end_row();
                 }
             });
@@ -2218,6 +2309,7 @@ impl HubApp {
         self.poll_discovery(&ctx);
         self.poll_install(&ctx);
         self.drain();
+        self.take_dropped_case(&ctx);
         self.state.sync_verify_audit();
         // The case view is re-read when the window regains the focus (a tool may have added a run).
         let focused = ctx.input(|i| i.focused);
@@ -2232,6 +2324,8 @@ impl HubApp {
         egui::CentralPanel::default().show(ui, |ui| {
             self.header(ui);
             egui::ScrollArea::vertical()
+                // Each tab keeps its own scroll position.
+                .id_salt(help_screen(self.state.tab))
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.state.tab {
                     Tab::Tools => self.tools_tab(ui),
@@ -2270,6 +2364,20 @@ impl Default for HubApp {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// `rv-hub timestamp "<run>/logs"` for each run of a pending-timestamp suggestion.
+fn timestamp_commands(case_dir: &Path, s: &crate::state::case::SuggestionLine) -> Vec<String> {
+    s.run_dirs
+        .iter()
+        .map(|r| {
+            let logs = r
+                .split('/')
+                .fold(case_dir.to_path_buf(), |p, part| p.join(part))
+                .join("logs");
+            format!("{} timestamp \"{}\"", s.tool, logs.display())
+        })
+        .collect()
 }
 
 fn open_path(p: &Path) {
@@ -2483,6 +2591,36 @@ mod tests {
             Box::new(StaticVerifier::always(SignatureStatus::Unsigned)),
             Box::new(DetachedSpawner),
         )
+    }
+
+    #[test]
+    fn a_folder_still_being_typed_is_used_by_the_first_click_on_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = app(tmp.path());
+        let typed = tmp.path().join("CASE-1").display().to_string();
+        a.verify_case_entry = format!("\"{typed}\"");
+        a.commit_verify_case_entry();
+        a.commit_verify_case_entry();
+        assert_eq!(a.state.verify.case_dir, typed);
+        assert_eq!(verify_actions(&a), ["ui_case_dir_changed"]);
+    }
+
+    #[test]
+    fn a_pending_timestamp_shows_the_command_of_the_tool_that_made_the_run() {
+        let s = crate::state::case::SuggestionLine {
+            tool: "rv-pdfauth".into(),
+            action: Action::Timestamp,
+            reason_key: "timestamp_pending".into(),
+            evidence_ids: vec![],
+            run_dirs: vec!["runs/rv-pdfauth/R2".into()],
+            tool_index: None,
+        };
+        let case = Path::new("CASE 1");
+        let logs = case.join("runs").join("rv-pdfauth").join("R2").join("logs");
+        assert_eq!(
+            timestamp_commands(case, &s),
+            [format!("rv-pdfauth timestamp \"{}\"", logs.display())]
+        );
     }
 
     fn verify_actions(a: &HubApp) -> Vec<String> {

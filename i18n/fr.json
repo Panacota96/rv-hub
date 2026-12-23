@@ -353,6 +353,19 @@
     "intake_date": "Enregistré à la réception (UTC)"
   },
   "ui": {
+    "result_ok": "Aucun problème trouvé dans les %{total} éléments vérifiés",
+    "result_attention": "À examiner : attention pour %{count} sur %{total} éléments : %{items}",
+    "result_problem": "PROBLÈME TROUVÉ : échec de la vérification pour %{count} sur %{total} éléments : %{items}",
+    "items_not_processed": "éléments n'ont pas pu être traités",
+    "run_folder": "Résultats dans",
+    "run_outside_case": "Le journal de l'affaire est rompu : rien n'a été ajouté au dossier de l'affaire.",
+    "need_case_folder": "Choisissez un dossier d'affaire pour commencer.",
+    "drop_a_folder": "Déposez le dossier de l'affaire, pas un fichier.",
+    "st_verify_problem": "PROBLÈME à la dernière vérification",
+    "suggest_verify_broken": "Le journal de l'affaire ne passe pas la vérification : contrôlez l'affaire avant toute autre étape.",
+    "go_to_verify": "Aller à Vérifier",
+    "copy_command": "Copier la commande",
+    "tsa_request": "Le demander (n'envoie qu'une empreinte)",
     "window_title": "RV Hub",
     "audit_note": "Chaque action est inscrite dans un journal d'audit chaîné : la vérification détecte une entrée modifiée, supprimée ou déplacée.",
     "evidence": "1. Dossier de l'affaire",
@@ -830,7 +843,7 @@
           "meaning": "Langue des rapports : English, Español, Français ou les trois.",
           "input": "Choisissez dans la liste.",
           "required": "no",
-          "default": "anglais"
+          "default": "La langue de l'interface"
         },
         "out_dir": {
           "meaning": "Où l'exécution est écrite seulement si le journal de l'affaire est rompu ; sinon elle va toujours dans le dossier de l'affaire.",
@@ -894,7 +907,7 @@
           "required": "button"
         },
         "open_run_folder": {
-          "meaning": "Ouvre <CASE>\\runs\\rv-hub\\<RUN-ID>.",
+          "meaning": "Ouvre le dossier des résultats : <CASE>\\runs\\rv-hub\\<RUN-ID>, ou le dossier de sortie quand le journal de l'affaire est rompu.",
           "input": "Cliquez après l'exécution.",
           "required": "button"
         }

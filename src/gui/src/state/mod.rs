@@ -186,6 +186,8 @@ impl HubState {
         }
         let ui_lang = settings.ui_lang.clone().unwrap_or_else(|| "en".into());
         let verify = GuiState {
+            // Reports start in the language of the window.
+            lang: ui_lang.clone(),
             ui_lang: ui_lang.clone(),
             actor: actor.to_string(),
             ..Default::default()
@@ -347,6 +349,7 @@ impl HubState {
         }
         self.ui_lang = l.to_string();
         self.verify.ui_lang = l.to_string();
+        self.verify.follow_interface_language();
         self.audit("ui_interface_language_changed", json!({"ui_lang": l}));
         self.settings.ui_lang = Some(l.to_string());
         self.save_settings();
@@ -974,8 +977,7 @@ impl HubState {
 
     /// Open run folder clicked: `runs/rv-hub/<RUN-ID>` (audited).
     pub fn run_folder_to_open(&mut self) -> Option<PathBuf> {
-        let logs = self.verify.outcome.as_ref()?.log_dir.clone();
-        let p = logs.parent().map(Path::to_path_buf).unwrap_or(logs);
+        let (p, _) = self.verify.run_folder()?;
         self.audit(
             "ui_run_folder_opened",
             json!({"path": p.display().to_string()}),

@@ -353,6 +353,19 @@
     "intake_date": "Registered at intake (UTC)"
   },
   "ui": {
+    "result_ok": "No problem found in the %{total} items checked",
+    "result_attention": "To review: attention in %{count} of %{total} items: %{items}",
+    "result_problem": "PROBLEM FOUND: verification failed for %{count} of %{total} items: %{items}",
+    "items_not_processed": "items could not be processed",
+    "run_folder": "Results in",
+    "run_outside_case": "The case log is broken, so nothing was added to the case folder.",
+    "need_case_folder": "Choose a case folder to start.",
+    "drop_a_folder": "Drop the case folder, not a file.",
+    "st_verify_problem": "PROBLEM in the last verification",
+    "suggest_verify_broken": "The case log does not verify: check the case before any other step.",
+    "go_to_verify": "Go to Verify",
+    "copy_command": "Copy command",
+    "tsa_request": "Request it (sends only a hash)",
     "window_title": "RV Hub",
     "audit_note": "Every action is recorded in a chained audit log: verifying it detects an edited, deleted or reordered entry.",
     "evidence": "1. Case folder",
@@ -830,7 +843,7 @@
           "meaning": "Language of the reports: English, Español, Français or all three.",
           "input": "Pick in the list.",
           "required": "no",
-          "default": "English"
+          "default": "The interface language"
         },
         "out_dir": {
           "meaning": "Where the run is written only if the case log is broken; otherwise it always goes into the case folder.",
@@ -894,7 +907,7 @@
           "required": "button"
         },
         "open_run_folder": {
-          "meaning": "Opens <CASE>\\runs\\rv-hub\\<RUN-ID>.",
+          "meaning": "Opens the folder the results are in: <CASE>\\runs\\rv-hub\\<RUN-ID>, or the output folder when the case log is broken.",
           "input": "Click after the run.",
           "required": "button"
         }

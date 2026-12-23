@@ -54,11 +54,13 @@ run's own audit log when it starts.
 | **Browse…** next to **Create case** (and **Create case**) | Starts RV HashInv on an empty folder: the intake tool creates `case.json`; RV Hub never writes it. | `ui_create_case_clicked` |
 | **Browse…** next to **Evidence copies in** | The folder where the evidence is now, when it is no longer at its registered path (shared with the Verify tab). | `ui_case_evidence_dir_changed` |
 | **Open %{tool}** (one per suggested next step, for example **Open RV Timeline**) | Opens the suggested tool on the case. | `ui_launch_clicked`, then `tool_launched` |
+| **Go to Verify** (first step when the case log is broken) | Opens the Verify tab on this case. | `ui_tab_selected` |
+| **Copy command** (under a pending timestamp) | Copies the `timestamp` command of that run, to paste in a terminal when online. Nothing is run. | - |
 | **Also re-hash the registered evidence files** (Verify tab) | Reads every registered item again and compares it with the registry. | `ui_rehash_changed` |
 | **Ask each run's own tool to verify its logs too (installed, Rakvor-signed tools)** | The cross-check (on by default). | `ui_crosscheck_changed` |
 | **Browse…** next to **TSA CA bundle** | Also checks the TSA certificate chain of every timestamp token against those roots. | `ui_tsa_ca_changed` |
 | Hash algorithm tick boxes (*2. Hash algorithms (choose 1 or 2)*), report language, examiner, case id | The settings of the verification run. | `ui_hash_selection_changed`, `ui_language_changed` |
-| **RFC 3161 timestamp** (tick box and address, *4. Trust*) and **Browse…** next to **Signing certificate (.p12/.pfx)** | Timestamp the verification run's audit log; sign every PDF with your certificate (its **Certificate password** is kept in memory only, never logged). The custody form is chosen in the same section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
+| **RFC 3161 timestamp**: **Request it (sends only a hash)** (tick box) and the TSA address (*4. Trust*) and **Browse…** next to **Signing certificate (.p12/.pfx)** | Timestamp the verification run's audit log; sign every PDF with your certificate (its **Certificate password** is kept in memory only, never logged). The custody form is chosen in the same section. | `ui_timestamp_changed`, `ui_signing_certificate_changed`, `ui_jurisdiction_changed` |
 | **Start verification** | Starts the verification with the settings shown. | `ui_verify_started` (and `ui_start_clicked` in the run) |
 | **Cancel** | Stops the verification. | `ui_cancel_clicked` |
 | **Open report**, **Open run folder** | Open the statistics page or `<case>/runs/rv-hub/<RUN-ID>`. | `ui_report_opened`, `ui_run_folder_opened` |
@@ -149,7 +151,7 @@ Verifies the whole case: the case log, every run's audit log and recorded output
 | **Ask each run's own tool to verify its logs too (installed, Rakvor-signed tools)** | Asks each run's own tool (installed and Rakvor-signed) to verify its logs too, and reports when it disagrees. | Optional (default: ticked) | Tick or untick. | - |
 | **TSA CA bundle** | PEM or DER root certificates used to check the TSA certificate chain of every timestamp token (--tsa-ca). | Optional (default: empty (chain not checked)) | A .pem, .crt, .cer or .der file, or Browse...; leave empty to skip the chain check. | A file that does not exist or cannot be read: the start is refused with a message. |
 | **2. Hash algorithms (choose 1 or 2)** | The hash algorithms of the re-hash and of the run's own files. | Required | Tick one or two of md5, sha1, sha256, sha512, sha3-256, blake3 (sha256 at start); with two ticked the others are disabled. | No algorithm or more than two (the last box cannot be unticked). |
-| **Report language** | Language of the reports: English, Español, Français or all three. | Optional (default: English) | Pick in the list. | - |
+| **Report language** | Language of the reports: English, Español, Français or all three. | Optional (default: The interface language) | Pick in the list. | - |
 | **Output folder if the case log is broken** | Where the run is written only if the case log is broken; otherwise it always goes into the case folder. | Optional (default: rakvor-out) | A folder path, for example D:\rakvor-out. | - |
 | **Examiner** | Your name as recorded in the audit log and the reports. | Optional (default: your Windows user name) | Free text, for example Examiner 1. | - |
 | **Case ID** | The case identifier, checked against case.json. | Optional (default: empty (the id in case.json)) | Text, for example CASE-2026-014; leave empty to use the case's own id. | An id of another case is refused. |
@@ -160,7 +162,7 @@ Verifies the whole case: the case log, every run's audit log and recorded output
 | **Start verification** | Starts the verification with the settings shown; they are locked while it runs. | Button | Click (enabled when Case folder is filled). | - |
 | **Cancel** | Stops the verification after the current item; partial reports are written and the cancellation is in the audit log. | Button | Click (shown while it runs). | - |
 | **Open report** | Opens the run's statistics page (HTML report). | Button | Click after the run. | - |
-| **Open run folder** | Opens &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;. | Button | Click after the run. | - |
+| **Open run folder** | Opens the folder the results are in: &lt;CASE&gt;\runs\rv-hub\&lt;RUN-ID&gt;, or the output folder when the case log is broken. | Button | Click after the run. | - |
 
 What it writes and shows:
 
