@@ -115,7 +115,7 @@ Un avis long revient à la ligne à la largeur de la fenêtre ; **Fermer**, à c
 ![Onglet Affaire](images/hub-case.png)
 
 - **Ouvrir** un dossier d'affaire (le dossier avec `case.json`) : saisissez-le ou collez-le, utilisez *Parcourir…*,
-  choisissez une des affaires **Récents**, ou déposez le dossier sur la fenêtre.
+  choisissez une des affaires **Récents**, ou déposez le dossier sur la fenêtre (dans n'importe quel onglet).
 - **Créer une affaire** lance rv-hashinv sur un dossier vide (ou nouveau) : l'outil d'enregistrement crée `case.json`.
   RV Hub n'écrit jamais `case.json` lui-même.
 - L'en-tête affiche l'identifiant de l'affaire, la juridiction (fiche de possession) et un contrôle rapide de la chaîne
@@ -123,8 +123,10 @@ Un avis long revient à la ligne à la largeur de la fenêtre ; **Fermer**, à c
 - **Scellés** : identifiant, fichier, taille et les outils dont les exécutions ont examiné chaque élément. Une affaire
   encore sans scellé ajoute « Collecté avec RV Triage ? Enregistrez le dossier de son paquet avec RV HashInv. »
 - **Exécutions** : outil, identifiant d'exécution, heure (UTC), constats Haut / Moyen / Bas / Info, horodatage
-  (obtenu, en attente, désactivé) et état.
-- **Constats par gravité** sur toutes les exécutions, et tout **problème** rencontré à la lecture du dossier.
+  (obtenu, en attente, désactivé) et état. Une exécution où une vérification de cette session a trouvé un problème
+  l'indique ici jusqu'à ce que le même contrôle n'en trouve plus.
+- **Constats par gravité** sur toutes les exécutions, et tout **problème** rencontré à la lecture du dossier. Un journal
+  de l'affaire rompu est indiqué en premier, en rouge.
 - **Copies des scellés dans** (facultatif) : le dossier où sont maintenant les scellés, quand ils ne sont plus à leur
   chemin enregistré. Les suggestions qui dépendent du contenu d'un fichier (un `.txt` qui est un export WhatsApp, un
   fichier dont le contenu est un PDF, une image ou un courriel, un `.msg` Outlook dont la classe de message indique un
@@ -133,7 +135,9 @@ Un avis long revient à la ligne à la largeur de la fenêtre ; **Fermer**, à c
 - **Étapes suivantes suggérées**, chacune avec sa raison et un bouton qui ouvre en un clic l'outil suggéré sur
   l'affaire. RV Timeline est suggéré quand des exécutions de deux outils ou plus sont terminées et que l'affaire n'a pas
   de chronologie plus récente qu'elles (dans la capture il n'est pas installé, donc la ligne le dit au lieu d'offrir le
-  bouton).
+  bouton). Quand le journal de l'affaire est rompu, aller à **Vérifier** est la première étape. Pour un horodatage en
+  attente, chaque exécution affiche la commande à lancer une fois en ligne
+  (`<outil> timestamp "<exécution>\logs"`) avec un bouton **Copier la commande**.
 
 La vue est en lecture seule : rien n'est modifié dans le dossier de l'affaire. Elle est relue avec **Actualiser** et
 chaque fois que la fenêtre reprend le focus (par exemple après la fermeture d'un outil qui a ajouté une exécution).
@@ -153,9 +157,15 @@ ou appuyez sur Entrée : un chemin avec des espaces peut être saisi tel quel.
 
 **Lancer la vérification** affiche la progression, le temps écoulé (toujours en mouvement), le temps restant estimé et
 **Annuler**. Le tableau des résultats a une ligne par élément — le journal de l'affaire, chaque exécution, chaque
-fichier de scellé recalculé — avec son résultat (ok, attention, problème) et ses codes de constat. **Ouvrir le
-rapport** ouvre la page de statistiques dans votre langue ; **Ouvrir le dossier de l'exécution** ouvre
-`<case>/runs/rv-hub/<RUN-ID>`.
+fichier de scellé recalculé — avec son résultat (ok, attention, problème) et ses constats par nom (le code
+est dans l'infobulle). Au-dessus, une ligne indique le pire résultat et nomme les éléments concernés, suivie des
+constats par gravité, de l'état de l'horodatage et du dossier des résultats. Une ligne verte signifie que ces contrôles
+n'ont trouvé aucun problème, pas que l'affaire est authentique. La ligne est orange
+quand tous les éléments n'ont pas été vérifiés ou que certains contrôles n'ont pas pu être faits, et les lignes suivantes
+disent ce qui n'a pas été contrôlé. L'onglet Affaire continue de nommer les éléments avec un problème jusqu'à ce qu'ils
+soient vérifiés sans problème, tant que l'application est ouverte. **Ouvrir le rapport** ouvre la page de statistiques dans
+la langue des rapports ; **Ouvrir le dossier de l'exécution** ouvre ce dossier : `<case>/runs/rv-hub/<RUN-ID>`, ou le
+dossier de sortie quand le journal de l'affaire est rompu, car on n'écrit jamais dans une affaire rompue.
 
 ## Ce que l'application enregistre
 

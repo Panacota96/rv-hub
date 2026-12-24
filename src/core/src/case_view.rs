@@ -118,6 +118,9 @@ pub struct CaseView {
     pub timestamps: BTreeMap<String, u64>,
     /// Quick chain check of case-log.jsonl (None when there is none).
     pub case_log_intact: Option<bool>,
+    /// case.json or the evidence registry no longer match what the intact log recorded, or the log is gone (also in
+    /// `problems`). As with a broken log, nothing may be added to such a case.
+    pub edited: Vec<String>,
     pub problems: Vec<String>,
 }
 
@@ -248,7 +251,19 @@ pub fn read_case(dir: &Path) -> CaseView {
     let log_path = dir.join(CASE_LOG);
     let log = read_jsonl(&log_path, p);
     if log_path.is_file() {
-        v.case_log_intact = Some(crate::audit::verify(&log_path).is_ok());
+        let intact = crate::audit::verify(&log_path).is_ok();
+        v.case_log_intact = Some(intact);
+        // The chain can be intact while case.json or the evidence registry no longer match what it recorded: name
+        // that file here, as the verification does.
+        if intact && let Err(found) = crate::case::verify_log_and_registry(dir) {
+            p.extend(found.iter().cloned());
+            v.edited = found;
+        }
+    } else if dir.join(CASE_FILE).exists() {
+        // Every case starts with a log entry: without the log nothing vouches for case.json or the registry.
+        let missing = format!("{CASE_LOG} is missing: the case cannot be verified");
+        p.push(missing.clone());
+        v.edited.push(missing);
     }
 
     // Runs announced in the case log.
@@ -488,6 +503,32 @@ mod tests {
             .map(|s| s.info + s.low)
             .sum();
         assert_eq!(total, v.severity.info + v.severity.low);
+    }
+
+    /// The log chain says nothing about later edits of the files whose digest it records.
+    #[test]
+    fn an_edited_registry_or_case_file_is_named_although_the_log_is_intact() {
+        for file in [REGISTRY_JSON, CASE_FILE] {
+            let d = tempfile::tempdir().unwrap();
+            for f in [CASE_LOG, CASE_FILE, REGISTRY_JSON] {
+                let to = d.path().join(f);
+                std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+                std::fs::copy(sample_case().join(f), to).unwrap();
+            }
+            let clean = read_case(d.path()).problems;
+            assert!(!clean.iter().any(|x| x.starts_with(file)), "{clean:?}");
+            let mut text = std::fs::read_to_string(d.path().join(file)).unwrap();
+            text.push(' ');
+            std::fs::write(d.path().join(file), text).unwrap();
+            let v = read_case(d.path());
+            assert_eq!(v.case_log_intact, Some(true));
+            assert!(v.edited.iter().any(|x| x.starts_with(file)));
+            assert!(
+                v.problems.iter().any(|x| x.starts_with(file)),
+                "{file}: {:?}",
+                v.problems
+            );
+        }
     }
 
     #[test]

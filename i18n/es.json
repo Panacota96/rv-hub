@@ -353,6 +353,25 @@
     "intake_date": "Registrado en la recepción (UTC)"
   },
   "ui": {
+    "result_ok": "No se encontró ningún problema en los %{total} elementos revisados",
+    "result_incomplete": "No se revisaron todos los elementos: %{count} de %{total} terminados, sin problemas en ellos",
+    "result_attention": "Por revisar: atención en %{count} de %{total} elementos: %{items}",
+    "result_problem": "PROBLEMA ENCONTRADO: la verificación falló en %{count} de %{total} elementos: %{items}",
+    "result_limited": "No se encontró ningún problema en los %{total} elementos revisados, pero algunas comprobaciones no se pudieron hacer",
+    "result_no_rehash": "En esta ejecución no se recalculó el hash de las evidencias registradas",
+    "result_rehash_empty": "El nuevo cálculo de hash estaba activado, pero no se comprobó ninguna evidencia registrada",
+    "result_no_crosscheck": "Las ejecuciones no se contrastaron con sus propias herramientas",
+    "result_crosscheck_gaps": "Ejecuciones cuya herramienta no se pudo consultar para verificarlas: %{count}",
+    "items_not_processed": "elementos no se pudieron procesar",
+    "run_folder": "Resultados en",
+    "run_outside_case": "El registro del caso, case.json o el registro de evidencias no superan la verificación, así que no se agregó nada a la carpeta del caso.",
+    "need_case_folder": "Elija una carpeta de caso para empezar.",
+    "drop_a_folder": "Suelte la carpeta del caso, no un archivo.",
+    "st_verify_problem": "PROBLEMA encontrado por una verificación",
+    "suggest_verify_broken": "El caso no supera la verificación: revíselo antes de cualquier otro paso.",
+    "go_to_verify": "Ir a Verificar",
+    "copy_command": "Copiar comando",
+    "tsa_request": "Solicitarlo (envía solo un hash)",
     "window_title": "RV Hub",
     "audit_note": "Cada acción queda registrada en un log de auditoría encadenado: al verificarlo se detecta una entrada editada, borrada o reordenada.",
     "evidence": "1. Carpeta del caso",
@@ -830,7 +849,7 @@
           "meaning": "Idioma de los informes: English, Español, Français o los tres.",
           "input": "Elija en la lista.",
           "required": "no",
-          "default": "inglés"
+          "default": "El idioma de la interfaz"
         },
         "out_dir": {
           "meaning": "Dónde se escribe la ejecución solo si el registro del caso está roto; si no, siempre va a la carpeta del caso.",
@@ -894,7 +913,7 @@
           "required": "button"
         },
         "open_run_folder": {
-          "meaning": "Abre <CASE>\\runs\\rv-hub\\<RUN-ID>.",
+          "meaning": "Abre la carpeta de los resultados: <CASE>\\runs\\rv-hub\\<RUN-ID>, o la carpeta de salida cuando el registro del caso está roto.",
           "input": "Haga clic después de la ejecución.",
           "required": "button"
         }

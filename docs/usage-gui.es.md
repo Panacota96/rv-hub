@@ -112,7 +112,7 @@ pestañas. Un aviso largo se ajusta al ancho de la ventana; **Cerrar**, a su lad
 ![Pestaña Caso](images/hub-case.png)
 
 - **Abrir** una carpeta de caso (la carpeta con `case.json`): escríbala o péguela, use *Examinar…*, elija uno de los
-  casos **Recientes**, o suelte la carpeta sobre la ventana.
+  casos **Recientes**, o suelte la carpeta sobre la ventana (en cualquier pestaña).
 - **Crear caso** inicia rv-hashinv sobre una carpeta vacía (o nueva): la herramienta de ingreso crea `case.json`. RV Hub
   nunca escribe `case.json` por sí mismo.
 - La cabecera muestra el id del caso, la jurisdicción (formato de custodia) y una comprobación rápida de la cadena del
@@ -120,8 +120,10 @@ pestañas. Un aviso largo se ajusta al ancho de la ventana; **Cerrar**, a su lad
 - **Evidencia**: id, archivo, tamaño y las herramientas cuyas ejecuciones examinaron cada elemento. Un caso sin
   evidencia todavía añade "¿Recolectado con RV Triage? Registre la carpeta de su paquete con RV HashInv."
 - **Ejecuciones**: herramienta, id de ejecución, hora (UTC), hallazgos Alto / Medio / Bajo / Info, sello de tiempo
-  (obtenido, pendiente, desactivado) y estado.
-- **Hallazgos por severidad** sobre todas las ejecuciones, y cualquier **problema** al leer la carpeta.
+  (obtenido, pendiente, desactivado) y estado. Una ejecución en la que una verificación de esta sesión encontró un
+  problema lo indica aquí hasta que la misma comprobación no encuentre ninguno.
+- **Hallazgos por severidad** sobre todas las ejecuciones, y cualquier **problema** al leer la carpeta. Un registro del caso
+  roto aparece primero, en rojo.
 - **Copias de la evidencia en** (opcional): la carpeta donde está ahora la evidencia, cuando ya no está en su ruta
   registrada. Las sugerencias que dependen del contenido de un archivo (un `.txt` que es una exportación de WhatsApp,
   un archivo cuyo contenido es un PDF, una imagen o un correo, un `.msg` de Outlook cuya clase de mensaje dice correo
@@ -130,7 +132,9 @@ pestañas. Un aviso largo se ajusta al ancho de la ventana; **Cerrar**, a su lad
 - **Pasos siguientes sugeridos**, cada uno con su motivo y un botón que abre con un clic la herramienta sugerida sobre
   el caso. RV Timeline se sugiere cuando hay ejecuciones completas de dos o más herramientas y el caso no tiene una
   línea de tiempo más reciente que ellas (en la captura no está instalada, así que la línea lo dice en lugar de ofrecer
-  el botón).
+  el botón). Cuando el registro del caso está roto, ir a **Verificar** es el primer paso. Para un sello de tiempo
+  pendiente, cada ejecución muestra el comando que se debe ejecutar con conexión
+  (`<herramienta> timestamp "<ejecución>\logs"`) con un botón **Copiar comando**.
 
 La vista es de solo lectura: no se cambia nada en la carpeta del caso. Se vuelve a leer con **Actualizar** y cada vez
 que la ventana recupera el foco (por ejemplo tras cerrar una herramienta que añadió una ejecución).
@@ -150,9 +154,16 @@ ruta con espacios se puede escribir tal cual.
 
 **Iniciar verificación** muestra el progreso, el tiempo transcurrido (siempre en movimiento), el tiempo restante
 estimado y **Cancelar**. La tabla de resultados tiene una fila por elemento —el registro del caso, cada ejecución, cada
-archivo de evidencia recalculado— con su resultado (ok, atención, problema) y sus códigos de hallazgo. **Abrir
-informe** abre la página de estadísticas en su idioma; **Abrir carpeta de la ejecución** abre
-`<case>/runs/rv-hub/<RUN-ID>`.
+archivo de evidencia recalculado— con su resultado (ok, atención, problema) y sus hallazgos por nombre (el código
+está en la ayuda emergente). Encima, una línea indica el peor resultado y nombra los elementos que lo tienen, seguida de
+los hallazgos por severidad, el estado del sello de tiempo y la carpeta de los resultados. Una línea verde significa
+que estas comprobaciones no encontraron problemas, no que el caso sea auténtico. La línea es ámbar
+cuando no se revisaron todos los elementos o alguna comprobación no se pudo hacer, y las líneas siguientes dicen qué no
+se comprobó. La pestaña Caso sigue nombrando los elementos con un problema hasta que se verifiquen sin él, mientras la
+aplicación esté abierta. **Abrir informe** abre la página de
+estadísticas en el idioma de los informes; **Abrir carpeta de la ejecución** abre esa carpeta:
+`<case>/runs/rv-hub/<RUN-ID>`, o la carpeta de salida cuando el registro del caso está roto, porque nunca se escribe en
+un caso roto.
 
 ## Qué registra la aplicación
 

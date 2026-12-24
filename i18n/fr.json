@@ -353,6 +353,25 @@
     "intake_date": "Enregistré à la réception (UTC)"
   },
   "ui": {
+    "result_ok": "Aucun problème trouvé dans les %{total} éléments vérifiés",
+    "result_incomplete": "Tous les éléments n'ont pas été vérifiés : %{count} sur %{total} terminés, sans problème dans ceux-ci",
+    "result_attention": "À examiner : attention pour %{count} sur %{total} éléments : %{items}",
+    "result_problem": "PROBLÈME TROUVÉ : échec de la vérification pour %{count} sur %{total} éléments : %{items}",
+    "result_limited": "Aucun problème trouvé dans les %{total} éléments vérifiés, mais certains contrôles n'ont pas pu être faits",
+    "result_no_rehash": "Les scellés enregistrés n'ont pas été hachés à nouveau lors de cette exécution",
+    "result_rehash_empty": "Le nouveau hachage était activé, mais aucun scellé enregistré n'a été contrôlé",
+    "result_no_crosscheck": "Les exécutions n'ont pas été recoupées avec leurs propres outils",
+    "result_crosscheck_gaps": "Exécutions dont l'outil n'a pas pu être interrogé pour les vérifier : %{count}",
+    "items_not_processed": "éléments n'ont pas pu être traités",
+    "run_folder": "Résultats dans",
+    "run_outside_case": "Le journal de l'affaire, case.json ou le registre des scellés échoue à la vérification : rien n'a été ajouté au dossier de l'affaire.",
+    "need_case_folder": "Choisissez un dossier d'affaire pour commencer.",
+    "drop_a_folder": "Déposez le dossier de l'affaire, pas un fichier.",
+    "st_verify_problem": "PROBLÈME trouvé par une vérification",
+    "suggest_verify_broken": "L'affaire ne passe pas la vérification : contrôlez-la avant toute autre étape.",
+    "go_to_verify": "Aller à Vérifier",
+    "copy_command": "Copier la commande",
+    "tsa_request": "Le demander (n'envoie qu'une empreinte)",
     "window_title": "RV Hub",
     "audit_note": "Chaque action est inscrite dans un journal d'audit chaîné : la vérification détecte une entrée modifiée, supprimée ou déplacée.",
     "evidence": "1. Dossier de l'affaire",
@@ -830,7 +849,7 @@
           "meaning": "Langue des rapports : English, Español, Français ou les trois.",
           "input": "Choisissez dans la liste.",
           "required": "no",
-          "default": "anglais"
+          "default": "La langue de l'interface"
         },
         "out_dir": {
           "meaning": "Où l'exécution est écrite seulement si le journal de l'affaire est rompu ; sinon elle va toujours dans le dossier de l'affaire.",
@@ -894,7 +913,7 @@
           "required": "button"
         },
         "open_run_folder": {
-          "meaning": "Ouvre <CASE>\\runs\\rv-hub\\<RUN-ID>.",
+          "meaning": "Ouvre le dossier des résultats : <CASE>\\runs\\rv-hub\\<RUN-ID>, ou le dossier de sortie quand le journal de l'affaire est rompu.",
           "input": "Cliquez après l'exécution.",
           "required": "button"
         }

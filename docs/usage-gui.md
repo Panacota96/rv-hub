@@ -106,15 +106,17 @@ to the window's width; **Close** next to it dismisses it.
 ![Case tab](images/hub-case.png)
 
 - **Open** a case folder (the folder with `case.json`): type or paste it, use *Browse…*, pick one of the **Recent**
-  cases, or drop the folder on the window.
+  cases, or drop the folder on the window (on any tab).
 - **Create case** starts rv-hashinv on an empty (or new) folder: the intake tool creates `case.json`. RV Hub never
   writes `case.json` itself.
 - The header shows the case id, the jurisdiction (custody form) and a quick check of the case-log chain.
 - **Evidence**: id, file, size and the tools whose runs examined each item. A case with no evidence yet adds
   "Collected with RV Triage? Register its package folder with RV HashInv."
 - **Runs**: tool, run id, time (UTC), findings High / Medium / Low / Info, timestamp (obtained, pending, off) and
-  status.
-- **Findings by severity** over all runs, and any **problems** reading the folder.
+  status. A run in which a verification of this session found a problem
+  says so here until the same check finds none.
+- **Findings by severity** over all runs, and any **problems** reading the folder. A broken case log is listed first, in
+  red.
 - **Evidence copies in** (optional): the folder where the evidence is now, when it is no longer at its registered
   path. Suggestions that depend on a file's content (a `.txt` that is a WhatsApp export, a file whose content is
   a PDF, an image or an email, an Outlook `.msg` whose message class says email or Teams) look for it there by file name, as `rv-hub case --evidence-dir` does. It is the same value as
@@ -122,6 +124,8 @@ to the window's width; **Close** next to it dismisses it.
 - **Suggested next steps**, each with its reason and a one-click button that opens the suggested tool on the case.
   RV Timeline is suggested once runs of two or more tools are complete and the case has no timeline newer than
   them (in the screenshot it is not installed, so the line says so instead of offering the button).
+  When the case log is broken, going to **Verify** is the first step. For a pending timestamp, each run shows the
+  command to run when online (`<tool> timestamp "<run>\logs"`) with a **Copy command** button.
 
 The view is read-only: nothing in the case folder is changed. It is read again with **Refresh** and whenever the
 window regains the focus (for example after closing a tool that added a run).
@@ -140,8 +144,14 @@ spaces can be typed as it is.
 
 **Start verification** shows progress, the elapsed time (always moving), the estimated time remaining and **Cancel**.
 The results table has one row per item — the case log, each run, each re-hashed evidence file — with its verdict
-(ok, attention, problem) and its finding codes. **Open report** opens the statistics page in your language; **Open
-run folder** opens `<case>/runs/rv-hub/<RUN-ID>`.
+(ok, attention, problem) and its findings by name (the code is in the tooltip). Above it, one line says the worst
+verdict and names the items that have it, followed by the findings by severity, the timestamp state and the folder
+the results are in. A green line means that these checks found no problem, not that the case is authentic. The
+line is amber when not every item was checked or some checks could not be made, and the lines below it say what was not
+checked. The Case tab keeps naming the items with a problem until they verify without one, while the app is open. **Open
+report** opens the statistics page in the report language; **Open run folder** opens that folder:
+`<case>/runs/rv-hub/<RUN-ID>`, or the output folder when the case log is broken, because a broken case is never
+written to.
 
 ## What the app records
 

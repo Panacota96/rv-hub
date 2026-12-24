@@ -2,6 +2,7 @@
 //! results. The options changed here are recorded as `ui_*` actions; they become the verification run's audit
 //! preamble (as in every Rakvor tool) and are also copied to the hub session log by [`super::HubState`].
 
+use rv_hub_core::findings as fnd;
 use rv_hub_core::report::ItemKind;
 use rv_hub_core::{
     CrossCheckMode, Event, HashAlgo, RunConfig, TOOL_NAME, TOOL_VERSION, hash, i18n,
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 pub struct ItemLine {
     pub index: u64,
     pub kind: ItemKind,
-    /// "case-log.jsonl", "rv-pdfauth / <RUN-ID>", or the evidence file name.
+    /// "case-log.jsonl + …", "rv-pdfauth / <RUN-ID>", or the evidence file with its folder.
     pub label: String,
     /// "running" until finished, then the item verdict: "ok" | "attention" | "problem".
     pub status: String,
@@ -32,7 +33,11 @@ pub fn classify_item(case_dir: &Path, path: &str) -> (ItemKind, String) {
     let case_dir = rv_hub_core::case::normalize(case_dir);
     let norm = rv_hub_core::case::normalize(p);
     if norm == case_dir.join(rv_hub_core::case::CASE_LOG) {
-        return (ItemKind::CaseLog, name);
+        // One item: the log and the two files whose content it records.
+        return (
+            ItemKind::CaseLog,
+            format!("{name} + case.json + registry.json"),
+        );
     }
     // <case>/runs/<tool>/<RUN-ID>/logs/audit.jsonl
     if let Ok(rel) = norm.strip_prefix(case_dir.join("runs")) {
@@ -44,7 +49,13 @@ pub fn classify_item(case_dir: &Path, path: &str) -> (ItemKind, String) {
             return (ItemKind::Run, format!("{} / {}", parts[0], parts[1]));
         }
     }
-    (ItemKind::Evidence, name)
+    // With its folder: two evidence files often have the same name.
+    let folder = p.parent().and_then(Path::file_name);
+    let label = match folder {
+        Some(f) => format!("{}/{name}", f.to_string_lossy()),
+        None => name,
+    };
+    (ItemKind::Evidence, label)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -122,6 +133,70 @@ pub struct GuiState {
     pub codes: Vec<String>,
     /// Per-item results of the current or last verification.
     pub items: Vec<ItemLine>,
+    /// Trusted timestamp of the last run: off | ok | pending.
+    pub run_timestamp: String,
+    /// The timestamp choice last written to the audit actions (the address field edits `tsa_url` directly).
+    pub(super) noted_timestamp: (bool, String),
+    /// Until the examiner picks a report language, it follows the interface language.
+    pub(super) lang_chosen: bool,
+    /// Report language of the last run: `lang` can change while it runs.
+    pub(super) run_lang: String,
+    /// The last run re-hashed the evidence / asked each run's own tool: the options can change afterwards.
+    pub(super) run_rehash: bool,
+    pub(super) run_crosscheck: bool,
+    /// Items found with a problem in this session. One stays until that same item is verified again without one:
+    /// a later run that is cancelled, fails or does not reach it says nothing about it.
+    pub(super) known_problems: Vec<KnownProblem>,
+    /// Number of the current run, for `known_problems`, and whether it was given a TSA CA bundle.
+    pub(super) run_number: u64,
+    pub(super) run_tsa_ca: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KnownProblem {
+    pub(super) case_dir: String,
+    pub(super) path: String,
+    pub(super) kind: ItemKind,
+    pub(super) label: String,
+    /// Registered evidence is recognised by its ID: its copy can move, and two copies can share a name.
+    pub(super) evidence_id: Option<String>,
+    /// The run that found it: nothing in that same run clears it (an edited registry can repeat an ID).
+    run: u64,
+    /// What found it. A later run that did not make the same check says nothing about it.
+    by_crosscheck: bool,
+    with_tsa_ca: bool,
+}
+
+/// Case data on one line of the window: a line break in it must not look like a line of the app.
+fn one_line(text: &str) -> String {
+    text.replace(char::is_control, "?")
+}
+
+impl KnownProblem {
+    fn is_item(&self, path: &str, evidence_id: Option<&String>) -> bool {
+        match (&self.evidence_id, evidence_id) {
+            (None, None) => case_key(Path::new(&self.path)) == case_key(Path::new(path)),
+            (a, b) => a.as_ref() == b,
+        }
+    }
+}
+
+/// A case folder to compare: Windows folder names ignore letter case.
+fn case_key(p: &Path) -> String {
+    let p = rv_hub_core::case::normalize(p).display().to_string();
+    if cfg!(windows) { p.to_lowercase() } else { p }
+}
+
+/// What the whole verification says, from the worst item verdict.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Ok,
+    /// Nothing found, but not every item was checked: never shown as a clean result.
+    Incomplete,
+    /// Nothing found, but some of the checks could not be made: never shown as a clean result.
+    Limited,
+    Attention,
+    Problem,
 }
 
 impl Default for GuiState {
@@ -151,6 +226,15 @@ impl Default for GuiState {
             case_dir: String::new(),
             codes: vec![],
             items: vec![],
+            run_timestamp: "off".into(),
+            noted_timestamp: (true, rv_hub_core::trust::DEFAULT_TSA.into()),
+            lang_chosen: false,
+            run_lang: "en".into(),
+            run_rehash: false,
+            run_crosscheck: true,
+            known_problems: vec![],
+            run_number: 0,
+            run_tsa_ca: false,
         }
     }
 }
@@ -201,6 +285,7 @@ impl GuiState {
     }
 
     pub fn set_lang(&mut self, l: &str) {
+        self.lang_chosen = true;
         if self.lang != l {
             self.lang = l.to_string();
             self.note("ui_language_changed", json!({"lang": l}));
@@ -260,6 +345,166 @@ impl GuiState {
             self.ui_lang = l.to_string();
             self.note("ui_interface_language_changed", json!({"ui_lang": l}));
         }
+        self.follow_interface_language();
+    }
+
+    /// The reports are in the language of the window until the examiner picks one.
+    pub fn follow_interface_language(&mut self) {
+        if !self.lang_chosen && self.lang != self.ui_lang {
+            self.lang.clone_from(&self.ui_lang);
+            self.note(
+                "ui_language_changed",
+                json!({"lang": self.lang, "follows_interface": true}),
+            );
+        }
+    }
+
+    /// The worst verdict of the finished items and the items that have it; None while there is no result.
+    pub fn verdict(&self) -> Option<(Verdict, Vec<&ItemLine>)> {
+        let errors = self.outcome.as_ref()?.errors;
+        let with = |s: &str| {
+            self.items
+                .iter()
+                .filter(|i| i.status == s)
+                .collect::<Vec<_>>()
+        };
+        let (problems, attention) = (with("problem"), with("attention"));
+        Some(if !problems.is_empty() {
+            (Verdict::Problem, problems)
+        } else if !attention.is_empty() {
+            (Verdict::Attention, attention)
+        } else if self.phase == Phase::Finished
+            && !self.items.is_empty()
+            && self.items.iter().all(|i| i.status == "ok")
+        {
+            if errors > 0 || self.crosscheck_gaps() > 0 || self.rehashed_nothing() {
+                (Verdict::Limited, vec![])
+            } else {
+                (Verdict::Ok, vec![])
+            }
+        } else {
+            (Verdict::Incomplete, with("ok"))
+        })
+    }
+
+    /// "Problem found in 1 of 5 items: case-log.jsonl"
+    pub fn verdict_text(&self) -> Option<(Verdict, String)> {
+        let (verdict, items) = self.verdict()?;
+        let key = match verdict {
+            Verdict::Ok => "result_ok",
+            Verdict::Incomplete => "result_incomplete",
+            Verdict::Limited => "result_limited",
+            Verdict::Attention => "result_attention",
+            Verdict::Problem => "result_problem",
+        };
+        // A cancelled run may not even have started some items.
+        let total = if self.phase == Phase::Finished {
+            self.items.len() as u64
+        } else {
+            self.progress.total.max(self.items.len() as u64)
+        };
+        const NAMED: usize = 5;
+        let mut names: Vec<&str> = items.iter().take(NAMED).map(|i| i.label.as_str()).collect();
+        if items.len() > NAMED {
+            names.push("\u{2026}");
+        }
+        Some((
+            verdict,
+            self.tr(key)
+                .replace("%{count}", &items.len().to_string())
+                .replace("%{total}", &total.to_string())
+                .replace("%{items}", &names.join(", ")),
+        ))
+    }
+
+    /// Runs whose own tool could not be asked.
+    fn crosscheck_gaps(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|i| {
+                i.findings
+                    .iter()
+                    .any(|f| f == rv_hub_core::findings::CROSSCHECK_UNAVAILABLE)
+            })
+            .count()
+    }
+
+    /// What the last run did not check, to be read with its verdict.
+    pub fn not_checked(&self) -> Vec<String> {
+        if self.outcome.is_none() {
+            return vec![];
+        }
+        let mut out = vec![];
+        if !self.run_rehash {
+            out.push(self.tr("result_no_rehash"));
+        } else if self.rehashed_nothing() {
+            out.push(self.tr("result_rehash_empty"));
+        }
+        let gaps = self.crosscheck_gaps();
+        if !self.run_crosscheck {
+            out.push(self.tr("result_no_crosscheck"));
+        } else if gaps > 0 {
+            out.push(
+                self.tr("result_crosscheck_gaps")
+                    .replace("%{count}", &gaps.to_string()),
+            );
+        }
+        out
+    }
+
+    /// The run was asked to re-hash, but no evidence file was reached (nothing registered, or no usable registry).
+    fn rehashed_nothing(&self) -> bool {
+        self.run_rehash && !self.items.iter().any(|i| i.kind == ItemKind::Evidence)
+    }
+
+    /// "High 1 \u{00B7} Medium 3 \u{00B7} Low 0 \u{00B7} Informational 1"
+    pub fn severity_text(&self, o: &Outcome) -> String {
+        let c = i18n::catalog(&self.ui_lang);
+        [
+            ("high", o.high),
+            ("medium", o.medium),
+            ("low", o.low),
+            ("info", o.info),
+        ]
+        .map(|(k, n)| format!("{} {}", c.severity(k), n))
+        .join(" \u{00B7} ")
+    }
+
+    /// The folder of the last run, and whether it is inside the verified case. A case whose log is broken is
+    /// not written to: its run goes to the output folder.
+    pub fn run_folder(&self) -> Option<(PathBuf, bool)> {
+        let logs = &self.outcome.as_ref()?.log_dir;
+        let logs = std::path::absolute(logs).unwrap_or_else(|_| logs.clone());
+        let case = Path::new(self.case_dir.trim());
+        let case = std::path::absolute(case).unwrap_or_else(|_| case.to_path_buf());
+        let case = rv_hub_core::case::normalize(&case);
+        let inside = rv_hub_core::case::normalize(&logs).starts_with(&case);
+        // <case>/runs/rv-hub/<RUN-ID>/logs, or <out>/logs/<RUN-ID> beside <out>/reports/<RUN-ID>.
+        let folder = if logs.file_name().is_some_and(|n| n == "logs") {
+            logs.parent().map(Path::to_path_buf).unwrap_or(logs)
+        } else {
+            logs
+        };
+        Some((folder, inside))
+    }
+
+    fn known_in<'a>(&'a self, case_dir: &Path) -> impl Iterator<Item = &'a KnownProblem> {
+        let case_dir = case_key(case_dir);
+        self.known_problems
+            .iter()
+            .filter(move |k| k.case_dir == case_dir)
+    }
+
+    /// The items of the case in `case_dir` whose last verification found a problem.
+    pub fn problems_in(&self, case_dir: &Path) -> Vec<String> {
+        self.known_in(case_dir).map(|k| k.label.clone()).collect()
+    }
+
+    /// The last verification of this run, in the case in `case_dir`, found a problem.
+    pub fn run_has_problem(&self, case_dir: &Path, tool: &str, run_id: &str) -> bool {
+        let label = format!("{tool} / {run_id}");
+        self.known_in(case_dir)
+            .any(|k| k.kind == ItemKind::Run && k.label == label)
     }
 
     pub fn set_jurisdiction(&mut self, j: &str) {
@@ -271,9 +516,10 @@ impl GuiState {
 
     pub fn set_timestamp(&mut self, on: bool, url: &str) {
         let url = url.trim().to_string();
-        if self.timestamp != on || self.tsa_url != url {
-            self.timestamp = on;
-            self.tsa_url = url.clone();
+        self.timestamp = on;
+        self.tsa_url = url.clone();
+        if self.noted_timestamp != (on, url.clone()) {
+            self.noted_timestamp = (on, url.clone());
             self.note(
                 "ui_timestamp_changed",
                 json!({"enabled": on, "tsa_url": url}),
@@ -467,6 +713,11 @@ impl GuiState {
     }
 
     pub fn start(&mut self) {
+        self.run_lang.clone_from(&self.lang);
+        self.run_rehash = self.rehash;
+        self.run_crosscheck = self.crosscheck;
+        self.run_number += 1;
+        self.run_tsa_ca = !self.tsa_ca.is_empty();
         self.phase = Phase::Running;
         self.progress = Progress::default();
         self.current_item.clear();
@@ -474,6 +725,7 @@ impl GuiState {
         self.outcome = None;
         self.codes.clear();
         self.items.clear();
+        self.run_timestamp = "off".into();
         // Recorded actions now belong to this run's audit log.
         self.ui_actions.clear();
     }
@@ -503,16 +755,55 @@ impl GuiState {
             Event::ItemFinished {
                 index,
                 path,
+                evidence_id,
                 status,
                 findings,
             } => {
+                let (kind, mut label) = classify_item(Path::new(self.case_dir.trim()), path);
+                if let Some(id) = evidence_id {
+                    label = format!("{id}  {label}");
+                }
+                let label = one_line(&label);
+                let case_dir = case_key(Path::new(self.case_dir.trim()));
+                let found = |code: &str| findings.iter().any(|f| f == code);
+                let crosschecked = self.run_crosscheck
+                    && !found(fnd::CROSSCHECK_UNAVAILABLE)
+                    && !found(fnd::TOOL_CHANGED_SINCE_DISCOVERY);
+                let mut known = KnownProblem {
+                    run: self.run_number,
+                    by_crosscheck: found(fnd::TOOL_VERIFY_DISAGREES),
+                    with_tsa_ca: self.run_tsa_ca,
+                    case_dir,
+                    path: path.clone(),
+                    kind,
+                    label: label.clone(),
+                    evidence_id: evidence_id.clone(),
+                };
+                let (run, with_tsa_ca) = (self.run_number, self.run_tsa_ca);
+                self.known_problems.retain(|k| {
+                    if k.case_dir != known.case_dir || !k.is_item(path, evidence_id.as_ref()) {
+                        return true;
+                    }
+                    if status == "problem" {
+                        // Replaced by the new mark, which keeps what the old one asks for.
+                        known.by_crosscheck |= k.by_crosscheck && !crosschecked;
+                        known.with_tsa_ca |= k.with_tsa_ca;
+                        return false;
+                    }
+                    k.run == run
+                        || (k.by_crosscheck && !crosschecked)
+                        || (k.with_tsa_ca && !with_tsa_ca)
+                });
+                if status == "problem" {
+                    self.known_problems.push(known);
+                }
                 match self.items.iter_mut().find(|i| i.index == *index) {
                     Some(i) => {
+                        i.label = label;
                         i.status = status.clone();
                         i.findings = findings.clone();
                     }
                     None => {
-                        let (kind, label) = classify_item(Path::new(self.case_dir.trim()), path);
                         self.items.push(ItemLine {
                             index: *index,
                             kind,
@@ -550,6 +841,7 @@ impl GuiState {
                 self.warnings
                     .push(format!("{}: {}", path.as_deref().unwrap_or("-"), message))
             }
+            Event::Timestamp { status, .. } => self.run_timestamp = status.clone(),
             Event::RunFinished {
                 items,
                 errors,
@@ -565,10 +857,10 @@ impl GuiState {
             } => {
                 self.progress.elapsed_ms = *elapsed_ms;
                 self.progress.eta_ms = None;
-                let lang = if self.lang == "all" {
+                let lang = if self.run_lang == "all" {
                     "en".to_string()
                 } else {
-                    self.lang.clone()
+                    self.run_lang.clone()
                 };
                 self.outcome = Some(Outcome {
                     items: *items,
@@ -727,6 +1019,315 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    fn finished(items: &[(ItemKind, &str, &str)], log_dir: &str) -> GuiState {
+        GuiState {
+            case_dir: "C:/cases/A".into(),
+            phase: Phase::Finished,
+            items: items
+                .iter()
+                .enumerate()
+                .map(|(i, (kind, label, status))| ItemLine {
+                    index: i as u64 + 1,
+                    kind: *kind,
+                    label: label.to_string(),
+                    status: status.to_string(),
+                    findings: vec![],
+                })
+                .collect(),
+            outcome: Some(Outcome {
+                items: items.len() as u64,
+                high: 1,
+                medium: 3,
+                log_dir: PathBuf::from(log_dir),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_result_says_the_worst_verdict_and_names_the_items() {
+        let mut s = finished(
+            &[
+                (ItemKind::CaseLog, "case-log.jsonl", "problem"),
+                (ItemKind::Run, "rv-pdfauth / R1", "attention"),
+                (ItemKind::Run, "rv-pdfauth / R2", "ok"),
+            ],
+            "C:/cases/A/runs/rv-hub/R/logs",
+        );
+        let (v, text) = s.verdict_text().unwrap();
+        assert_eq!(v, Verdict::Problem);
+        assert!(text.contains("1 of 3") && text.contains("case-log.jsonl"));
+        assert!(!text.contains("%{"), "{text}");
+        s.items[0].status = "ok".into();
+        let (v, text) = s.verdict_text().unwrap();
+        assert_eq!(v, Verdict::Attention);
+        assert!(text.contains("rv-pdfauth / R1"));
+        s.items[1].status = "ok".into();
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Ok);
+        // Cancelled while the last item was being checked, with two more to go.
+        s.phase = Phase::Cancelled;
+        s.progress.total = 5;
+        s.items[2].status = "running".into();
+        let (v, text) = s.verdict_text().unwrap();
+        assert_eq!(v, Verdict::Incomplete, "a partial check is never clean");
+        assert!(text.contains("2 of 5"), "{text}");
+        s.phase = Phase::Finished;
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Incomplete);
+        let o = s.outcome.clone().unwrap();
+        assert_eq!(
+            s.severity_text(&o),
+            "High 1 \u{b7} Medium 3 \u{b7} Low 0 \u{b7} Informational 0"
+        );
+        s.outcome = None;
+        assert!(s.verdict_text().is_none(), "no result, no verdict");
+    }
+
+    fn verified(s: &mut GuiState, path: &str, status: &str, findings: &[&str]) {
+        // Test evidence is registered as "E<folder>": D:/copies/1/photo.jpg is E1.
+        let p = Path::new(path);
+        let evidence_id = path.ends_with(".jpg").then(|| {
+            let folder = p.parent().and_then(Path::file_name).unwrap();
+            format!("E{}", folder.to_string_lossy())
+        });
+        evidence_verified(s, path, evidence_id, status, findings);
+    }
+
+    fn evidence_verified(
+        s: &mut GuiState,
+        path: &str,
+        evidence_id: Option<String>,
+        status: &str,
+        findings: &[&str],
+    ) {
+        s.apply(&Event::ItemFinished {
+            index: s.items.len() as u64 + 1,
+            path: path.into(),
+            evidence_id,
+            status: status.into(),
+            findings: findings.iter().map(|f| f.to_string()).collect(),
+        });
+    }
+
+    #[test]
+    fn a_problem_stays_marked_until_the_same_item_verifies_without_one() {
+        let run = |id: &str| format!("C:/cases/A/runs/rv-pdfauth/{id}/logs/audit.jsonl");
+        let mut s = GuiState {
+            case_dir: "C:/cases/A".into(),
+            ..Default::default()
+        };
+        s.start();
+        verified(&mut s, "C:/cases/A/case-log.jsonl", "problem", &[]);
+        verified(&mut s, &run("R1"), "problem", &[]);
+        verified(&mut s, &run("R2"), "attention", &[]);
+        verified(&mut s, "D:/copies/1/photo.jpg", "problem", &[]);
+        verified(&mut s, "D:/copies/2/photo.jpg", "ok", &[]);
+        let (a, b) = (Path::new("C:/cases/A"), Path::new("C:/cases/B"));
+        assert!(s.run_has_problem(a, "rv-pdfauth", "R1"));
+        assert!(!s.run_has_problem(a, "rv-pdfauth", "R2"));
+        assert!(!s.run_has_problem(a, "rv-imgauth", "R1"));
+        assert!(
+            !s.run_has_problem(b, "rv-pdfauth", "R1"),
+            "a copy of the case that was not verified"
+        );
+        let log = "case-log.jsonl + case.json + registry.json";
+        let all = [log, "rv-pdfauth / R1", "E1  1/photo.jpg"];
+        assert_eq!(
+            s.problems_in(a),
+            all,
+            "a file with the same name is another file"
+        );
+        assert!(s.problems_in(b).is_empty());
+        // The same folder in another letter case, on Windows only.
+        let other = Path::new("C:/CASES/a");
+        assert_eq!(s.run_has_problem(other, "rv-pdfauth", "R1"), cfg!(windows));
+
+        // A second run that is stopped before these items says nothing about them.
+        s.start();
+        s.fail("stopped".into());
+        assert_eq!(s.problems_in(a), all);
+        s.start();
+        verified(&mut s, &run("R1"), "ok", &[]);
+        assert_eq!(s.problems_in(a), [log, "E1  1/photo.jpg"]);
+        // The same folder typed another way is the same case, and its items are the same.
+        s.start();
+        s.case_dir = "C:/cases/B/../A".into();
+        verified(&mut s, "C:/cases/B/../A/case-log.jsonl", "ok", &[]);
+        assert_eq!(s.problems_in(a), ["E1  1/photo.jpg"]);
+
+        // A run that reaches no evidence says nothing about it; a clean copy anywhere else clears the mark.
+        s.rehash = true;
+        s.start();
+        assert_eq!(s.problems_in(a), ["E1  1/photo.jpg"]);
+        verified(&mut s, "E:/moved/1/photo.jpg", "ok", &[]);
+        assert!(s.problems_in(a).is_empty());
+        // Two registered files found at one path: the good one does not clear the bad one.
+        s.start();
+        for (id, status) in [("E1", "problem"), ("E2", "ok")] {
+            evidence_verified(&mut s, "E:/one/photo.jpg", Some(id.into()), status, &[]);
+        }
+        assert_eq!(s.problems_in(a), ["E1  one/photo.jpg"]);
+        assert_eq!(s.items[1].label, "E2  one/photo.jpg");
+        // An edited registry can repeat an ID, or put a line break in it.
+        s.start();
+        for status in ["problem", "ok"] {
+            evidence_verified(
+                &mut s,
+                "E:/one/photo.jpg",
+                Some("E1\nok".into()),
+                status,
+                &[],
+            );
+        }
+        assert_eq!(
+            s.problems_in(a),
+            ["E1  one/photo.jpg", "E1?ok  one/photo.jpg"]
+        );
+    }
+
+    #[test]
+    fn a_run_that_checks_less_does_not_clear_a_mark() {
+        let a = Path::new("C:/cases/A");
+        let run = "C:/cases/A/runs/rv-pdfauth/R1/logs/audit.jsonl";
+        let mut s = GuiState {
+            case_dir: "C:/cases/A".into(),
+            ..Default::default()
+        };
+        let marked = |s: &GuiState| s.run_has_problem(a, "rv-pdfauth", "R1");
+        // Only the tool's own check found it: a run without that check says nothing about it.
+        s.crosscheck = true;
+        s.start();
+        verified(&mut s, run, "problem", &["TOOL_VERIFY_DISAGREES"]);
+        s.crosscheck = false;
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(marked(&s), "cross-check off");
+        s.start();
+        verified(&mut s, run, "problem", &["RUN_OUTPUT_CHANGED"]);
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(marked(&s), "another problem in between");
+        s.crosscheck = true;
+        for (status, code) in [
+            ("ok", "CROSSCHECK_UNAVAILABLE"),
+            ("attention", "TOOL_CHANGED_SINCE_DISCOVERY"),
+        ] {
+            s.start();
+            verified(&mut s, run, status, &[code]);
+            assert!(marked(&s), "{code}");
+        }
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(!marked(&s));
+        // Found with a TSA CA bundle: a run without one does not check the chain.
+        s.tsa_ca = "ca.pem".into();
+        s.start();
+        verified(&mut s, run, "problem", &[]);
+        s.tsa_ca.clear();
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(marked(&s), "no CA bundle");
+        s.tsa_ca = "ca.pem".into();
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(!marked(&s));
+    }
+
+    #[test]
+    fn a_clean_result_says_what_was_not_checked() {
+        let mut s = finished(
+            &[(ItemKind::Run, "rv-pdfauth / R1", "ok")],
+            "C:/cases/A/runs/rv-hub/R/logs",
+        );
+        s.run_rehash = true;
+        assert_eq!(s.not_checked(), [s.tr("result_rehash_empty")]);
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Limited);
+        s.items.push(ItemLine {
+            index: 9,
+            kind: ItemKind::Evidence,
+            label: "E1  1/photo.jpg".into(),
+            status: "ok".into(),
+            findings: vec![],
+        });
+        assert_eq!(s.verdict().unwrap().0, Verdict::Ok);
+        assert!(s.not_checked().is_empty());
+        s.run_rehash = false;
+        s.rehash = true; // ticked after the run: the result is still of a run without it
+        assert_eq!(s.not_checked(), [s.tr("result_no_rehash")]);
+        s.run_rehash = true;
+        s.run_crosscheck = false;
+        assert_eq!(s.not_checked(), [s.tr("result_no_crosscheck")]);
+        s.run_crosscheck = true;
+        s.items[0].findings = vec!["CROSSCHECK_UNAVAILABLE".into()];
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Limited);
+        assert!(s.not_checked()[0].contains('1'), "{:?}", s.not_checked());
+        s.items[0].findings.clear();
+        s.outcome.as_mut().unwrap().errors = 1;
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Limited);
+        s.outcome = None;
+        assert!(s.not_checked().is_empty());
+    }
+
+    #[test]
+    fn the_run_folder_is_the_one_really_written() {
+        let inside = finished(&[], "C:/cases/A/runs/rv-hub/R/logs");
+        let (folder, in_case) = inside.run_folder().unwrap();
+        assert!(folder.ends_with("runs/rv-hub/R") && in_case);
+        // A broken case is not written to: the run goes to the output folder.
+        let outside = finished(&[], "C:/work/rakvor-out/logs/R");
+        let (folder, in_case) = outside.run_folder().unwrap();
+        assert!(folder.ends_with("logs/R") && !in_case);
+    }
+
+    #[test]
+    fn report_language_follows_the_window_until_chosen() {
+        let mut s = GuiState::default();
+        s.set_ui_lang("fr");
+        assert_eq!(s.lang, "fr");
+        assert!(s.ui_actions.iter().any(|(a, d)| a == "ui_language_changed"
+            && d["lang"] == "fr"
+            && d["follows_interface"] == true));
+        // The report opened is the one the run wrote, also when the window changes language meanwhile.
+        s.start();
+        s.set_ui_lang("es");
+        s.apply(&Event::RunFinished {
+            items: 1,
+            bytes: 1,
+            errors: 0,
+            elapsed_ms: 1,
+            high: 0,
+            medium: 0,
+            low: 0,
+            info: 0,
+            report_dir: "out/reports/R".into(),
+            log_dir: "out/logs/R".into(),
+            cancelled: false,
+        });
+        let report = &s.outcome.as_ref().unwrap().report;
+        assert!(report.ends_with("statistics.fr.html"), "{report:?}");
+        s.set_lang("en");
+        s.set_ui_lang("fr");
+        assert_eq!(s.lang, "en", "the examiner's choice stays");
+    }
+
+    #[test]
+    fn a_tsa_address_edited_in_place_is_audited_once() {
+        // The field writes tsa_url on every key press and calls set_timestamp when it loses the focus.
+        let mut s = GuiState {
+            tsa_url: "http://tsa.example".into(),
+            ..Default::default()
+        };
+        s.set_timestamp(true, "http://tsa.example");
+        s.set_timestamp(true, "http://tsa.example");
+        let n: Vec<_> = s
+            .ui_actions
+            .iter()
+            .filter(|(a, _)| a == "ui_timestamp_changed")
+            .collect();
+        assert_eq!(n.len(), 1);
+        assert_eq!(n[0].1["tsa_url"], "http://tsa.example");
+    }
+
     #[test]
     fn settings_changes_become_audit_preamble() {
         let tmp = sample_copy("pre");
@@ -799,6 +1400,7 @@ mod tests {
         s.apply(&Event::ItemFinished {
             index: 2,
             path: "x".into(),
+            evidence_id: None,
             status: "problem".into(),
             findings: vec!["RUN_LOG_BROKEN".into()],
         });

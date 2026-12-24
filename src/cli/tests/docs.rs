@@ -541,7 +541,7 @@ fn quick_guide_describes_every_gui_button_and_tick_box() {
     let controls = gui_controls();
     assert!(
         controls.contains(&Label::Key("start".into()))
-            && controls.contains(&Label::Key("tsa".into()))
+            && controls.contains(&Label::Key("tsa_request".into()))
             && controls.contains(&Label::Key("browse".into()))
             && controls.contains(&Label::Key("launch".into()))
             && controls.contains(&Label::Key("check_releases".into()))
