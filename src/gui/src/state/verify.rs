@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 pub struct ItemLine {
     pub index: u64,
     pub kind: ItemKind,
-    /// "case-log.jsonl", "rv-pdfauth / <RUN-ID>", or the evidence file name.
+    /// "case-log.jsonl + …", "rv-pdfauth / <RUN-ID>", or the evidence file with its folder.
     pub label: String,
     /// "running" until finished, then the item verdict: "ok" | "attention" | "problem".
     pub status: String,
@@ -32,7 +32,11 @@ pub fn classify_item(case_dir: &Path, path: &str) -> (ItemKind, String) {
     let case_dir = rv_hub_core::case::normalize(case_dir);
     let norm = rv_hub_core::case::normalize(p);
     if norm == case_dir.join(rv_hub_core::case::CASE_LOG) {
-        return (ItemKind::CaseLog, name);
+        // One item: the log and the two files whose content it records.
+        return (
+            ItemKind::CaseLog,
+            format!("{name} + case.json + registry.json"),
+        );
     }
     // <case>/runs/<tool>/<RUN-ID>/logs/audit.jsonl
     if let Ok(rel) = norm.strip_prefix(case_dir.join("runs")) {
@@ -44,7 +48,13 @@ pub fn classify_item(case_dir: &Path, path: &str) -> (ItemKind, String) {
             return (ItemKind::Run, format!("{} / {}", parts[0], parts[1]));
         }
     }
-    (ItemKind::Evidence, name)
+    // With its folder: two evidence files often have the same name.
+    let folder = p.parent().and_then(Path::file_name);
+    let label = match folder {
+        Some(f) => format!("{}/{name}", f.to_string_lossy()),
+        None => name,
+    };
+    (ItemKind::Evidence, label)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,6 +140,29 @@ pub struct GuiState {
     pub(super) lang_chosen: bool,
     /// Report language of the last run: `lang` can change while it runs.
     pub(super) run_lang: String,
+    /// The last run re-hashed the evidence / asked each run's own tool: the options can change afterwards.
+    pub(super) run_rehash: bool,
+    pub(super) run_crosscheck: bool,
+    /// Items found with a problem in this session. One stays until that same item is verified again without one:
+    /// a later run that is cancelled, fails or does not reach it says nothing about it.
+    pub(super) known_problems: Vec<KnownProblem>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KnownProblem {
+    pub(super) case_dir: String,
+    pub(super) path: String,
+    pub(super) kind: ItemKind,
+    pub(super) label: String,
+    /// Evidence found with a problem before the running re-hash. A complete one checks every registered file, also
+    /// at another path (an evidence folder was given), so what it does not report again is dropped.
+    pub(super) before_rehash: bool,
+}
+
+/// A case folder to compare: Windows folder names ignore letter case.
+fn case_key(p: &Path) -> String {
+    let p = rv_hub_core::case::normalize(p).display().to_string();
+    if cfg!(windows) { p.to_lowercase() } else { p }
 }
 
 /// What the whole verification says, from the worst item verdict.
@@ -138,6 +171,8 @@ pub enum Verdict {
     Ok,
     /// Nothing found, but not every item was checked: never shown as a clean result.
     Incomplete,
+    /// Nothing found, but some of the checks could not be made: never shown as a clean result.
+    Limited,
     Attention,
     Problem,
 }
@@ -173,6 +208,9 @@ impl Default for GuiState {
             noted_timestamp: (true, rv_hub_core::trust::DEFAULT_TSA.into()),
             lang_chosen: false,
             run_lang: "en".into(),
+            run_rehash: false,
+            run_crosscheck: true,
+            known_problems: vec![],
         }
     }
 }
@@ -299,7 +337,7 @@ impl GuiState {
 
     /// The worst verdict of the finished items and the items that have it; None while there is no result.
     pub fn verdict(&self) -> Option<(Verdict, Vec<&ItemLine>)> {
-        self.outcome.as_ref()?;
+        let errors = self.outcome.as_ref()?.errors;
         let with = |s: &str| {
             self.items
                 .iter()
@@ -315,7 +353,11 @@ impl GuiState {
             && !self.items.is_empty()
             && self.items.iter().all(|i| i.status == "ok")
         {
-            (Verdict::Ok, vec![])
+            if errors > 0 || self.crosscheck_gaps() > 0 {
+                (Verdict::Limited, vec![])
+            } else {
+                (Verdict::Ok, vec![])
+            }
         } else {
             (Verdict::Incomplete, with("ok"))
         })
@@ -327,6 +369,7 @@ impl GuiState {
         let key = match verdict {
             Verdict::Ok => "result_ok",
             Verdict::Incomplete => "result_incomplete",
+            Verdict::Limited => "result_limited",
             Verdict::Attention => "result_attention",
             Verdict::Problem => "result_problem",
         };
@@ -350,6 +393,39 @@ impl GuiState {
         ))
     }
 
+    /// Runs whose own tool could not be asked.
+    fn crosscheck_gaps(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|i| {
+                i.findings
+                    .iter()
+                    .any(|f| f == rv_hub_core::findings::CROSSCHECK_UNAVAILABLE)
+            })
+            .count()
+    }
+
+    /// What the last run did not check, to be read with its verdict.
+    pub fn not_checked(&self) -> Vec<String> {
+        if self.outcome.is_none() {
+            return vec![];
+        }
+        let mut out = vec![];
+        if !self.run_rehash {
+            out.push(self.tr("result_no_rehash"));
+        }
+        let gaps = self.crosscheck_gaps();
+        if !self.run_crosscheck {
+            out.push(self.tr("result_no_crosscheck"));
+        } else if gaps > 0 {
+            out.push(
+                self.tr("result_crosscheck_gaps")
+                    .replace("%{count}", &gaps.to_string()),
+            );
+        }
+        out
+    }
+
     /// "High 1 \u{00B7} Medium 3 \u{00B7} Low 0 \u{00B7} Informational 1"
     pub fn severity_text(&self, o: &Outcome) -> String {
         let c = i18n::catalog(&self.ui_lang);
@@ -368,7 +444,9 @@ impl GuiState {
     pub fn run_folder(&self) -> Option<(PathBuf, bool)> {
         let logs = &self.outcome.as_ref()?.log_dir;
         let logs = std::path::absolute(logs).unwrap_or_else(|_| logs.clone());
-        let case = rv_hub_core::case::normalize(Path::new(self.case_dir.trim()));
+        let case = Path::new(self.case_dir.trim());
+        let case = std::path::absolute(case).unwrap_or_else(|_| case.to_path_buf());
+        let case = rv_hub_core::case::normalize(&case);
         let inside = rv_hub_core::case::normalize(&logs).starts_with(&case);
         // <case>/runs/rv-hub/<RUN-ID>/logs, or <out>/logs/<RUN-ID> beside <out>/reports/<RUN-ID>.
         let folder = if logs.file_name().is_some_and(|n| n == "logs") {
@@ -379,16 +457,23 @@ impl GuiState {
         Some((folder, inside))
     }
 
-    /// The last verification was of the case in `case_dir` and found a problem in this run of it.
+    fn known_in<'a>(&'a self, case_dir: &Path) -> impl Iterator<Item = &'a KnownProblem> {
+        let case_dir = case_key(case_dir);
+        self.known_problems
+            .iter()
+            .filter(move |k| k.case_dir == case_dir)
+    }
+
+    /// The items of the case in `case_dir` whose last verification found a problem.
+    pub fn problems_in(&self, case_dir: &Path) -> Vec<String> {
+        self.known_in(case_dir).map(|k| k.label.clone()).collect()
+    }
+
+    /// The last verification of this run, in the case in `case_dir`, found a problem.
     pub fn run_has_problem(&self, case_dir: &Path, tool: &str, run_id: &str) -> bool {
-        let same = |p: &Path| rv_hub_core::case::normalize(p);
-        self.outcome.is_some()
-            && same(case_dir) == same(Path::new(self.case_dir.trim()))
-            && self.items.iter().any(|i| {
-                i.kind == ItemKind::Run
-                    && i.status == "problem"
-                    && i.label == format!("{tool} / {run_id}")
-            })
+        let label = format!("{tool} / {run_id}");
+        self.known_in(case_dir)
+            .any(|k| k.kind == ItemKind::Run && k.label == label)
     }
 
     pub fn set_jurisdiction(&mut self, j: &str) {
@@ -598,6 +683,12 @@ impl GuiState {
 
     pub fn start(&mut self) {
         self.run_lang.clone_from(&self.lang);
+        self.run_rehash = self.rehash;
+        self.run_crosscheck = self.crosscheck;
+        let case_dir = case_key(Path::new(self.case_dir.trim()));
+        for k in &mut self.known_problems {
+            k.before_rehash = self.rehash && k.kind == ItemKind::Evidence && k.case_dir == case_dir;
+        }
         self.phase = Phase::Running;
         self.progress = Progress::default();
         self.current_item.clear();
@@ -638,13 +729,25 @@ impl GuiState {
                 status,
                 findings,
             } => {
+                let (kind, label) = classify_item(Path::new(self.case_dir.trim()), path);
+                let case_dir = case_key(Path::new(self.case_dir.trim()));
+                self.known_problems
+                    .retain(|k| k.case_dir != case_dir || k.path != *path);
+                if status == "problem" {
+                    self.known_problems.push(KnownProblem {
+                        case_dir,
+                        path: path.clone(),
+                        kind,
+                        label: label.clone(),
+                        before_rehash: false,
+                    });
+                }
                 match self.items.iter_mut().find(|i| i.index == *index) {
                     Some(i) => {
                         i.status = status.clone();
                         i.findings = findings.clone();
                     }
                     None => {
-                        let (kind, label) = classify_item(Path::new(self.case_dir.trim()), path);
                         self.items.push(ItemLine {
                             index: *index,
                             kind,
@@ -716,6 +819,7 @@ impl GuiState {
                 self.phase = if *cancelled {
                     Phase::Cancelled
                 } else {
+                    self.known_problems.retain(|k| !k.before_rehash);
                     Phase::Finished
                 };
                 self.current_item.clear();
@@ -924,15 +1028,28 @@ mod tests {
         assert!(s.verdict_text().is_none(), "no result, no verdict");
     }
 
+    fn verified(s: &mut GuiState, path: &str, status: &str, findings: &[&str]) {
+        s.apply(&Event::ItemFinished {
+            index: s.items.len() as u64 + 1,
+            path: path.into(),
+            status: status.into(),
+            findings: findings.iter().map(|f| f.to_string()).collect(),
+        });
+    }
+
     #[test]
-    fn only_the_run_with_a_problem_is_marked() {
-        let mut s = finished(
-            &[
-                (ItemKind::Run, "rv-pdfauth / R1", "problem"),
-                (ItemKind::Run, "rv-pdfauth / R2", "attention"),
-            ],
-            "C:/cases/A/runs/rv-hub/R/logs",
-        );
+    fn a_problem_stays_marked_until_the_same_item_verifies_without_one() {
+        let run = |id: &str| format!("C:/cases/A/runs/rv-pdfauth/{id}/logs/audit.jsonl");
+        let mut s = GuiState {
+            case_dir: "C:/cases/A".into(),
+            ..Default::default()
+        };
+        s.start();
+        verified(&mut s, "C:/cases/A/case-log.jsonl", "problem", &[]);
+        verified(&mut s, &run("R1"), "problem", &[]);
+        verified(&mut s, &run("R2"), "attention", &[]);
+        verified(&mut s, "D:/copies/1/photo.jpg", "problem", &[]);
+        verified(&mut s, "D:/copies/2/photo.jpg", "ok", &[]);
         let (a, b) = (Path::new("C:/cases/A"), Path::new("C:/cases/B"));
         assert!(s.run_has_problem(a, "rv-pdfauth", "R1"));
         assert!(!s.run_has_problem(a, "rv-pdfauth", "R2"));
@@ -941,8 +1058,75 @@ mod tests {
             !s.run_has_problem(b, "rv-pdfauth", "R1"),
             "a copy of the case that was not verified"
         );
-        s.set_case_dir("C:/cases/B");
-        assert!(!s.run_has_problem(b, "rv-pdfauth", "R1"), "another case");
+        let log = "case-log.jsonl + case.json + registry.json";
+        let all = [log, "rv-pdfauth / R1", "1/photo.jpg"];
+        assert_eq!(
+            s.problems_in(a),
+            all,
+            "a file with the same name is another file"
+        );
+        assert!(s.problems_in(b).is_empty());
+        // The same folder in another letter case, on Windows only.
+        let other = Path::new("C:/CASES/a");
+        assert_eq!(s.run_has_problem(other, "rv-pdfauth", "R1"), cfg!(windows));
+
+        // A second run that is stopped before these items says nothing about them.
+        s.start();
+        s.fail("stopped".into());
+        assert_eq!(s.problems_in(a), all);
+        s.start();
+        verified(&mut s, &run("R1"), "ok", &[]);
+        assert_eq!(s.problems_in(a), [log, "1/photo.jpg"]);
+
+        // A complete re-hash checks every registered file, wherever its copy is now; a cancelled one does not.
+        let end = |cancelled| Event::RunFinished {
+            items: 1,
+            bytes: 1,
+            errors: 0,
+            elapsed_ms: 1,
+            high: 0,
+            medium: 0,
+            low: 0,
+            info: 0,
+            report_dir: "r".into(),
+            log_dir: "l".into(),
+            cancelled,
+        };
+        s.apply(&end(false));
+        assert_eq!(s.problems_in(a), [log, "1/photo.jpg"], "no re-hash");
+        s.rehash = true;
+        for (cancelled, left) in [(true, 2), (false, 1)] {
+            s.start();
+            verified(&mut s, "E:/moved/1/photo.jpg", "ok", &[]);
+            s.apply(&end(cancelled));
+            assert_eq!(s.problems_in(a).len(), left);
+        }
+    }
+
+    #[test]
+    fn a_clean_result_says_what_was_not_checked() {
+        let mut s = finished(
+            &[(ItemKind::Run, "rv-pdfauth / R1", "ok")],
+            "C:/cases/A/runs/rv-hub/R/logs",
+        );
+        s.run_rehash = true;
+        assert_eq!(s.verdict().unwrap().0, Verdict::Ok);
+        assert!(s.not_checked().is_empty());
+        s.run_rehash = false;
+        s.rehash = true; // ticked after the run: the result is still of a run without it
+        assert_eq!(s.not_checked(), [s.tr("result_no_rehash")]);
+        s.run_rehash = true;
+        s.run_crosscheck = false;
+        assert_eq!(s.not_checked(), [s.tr("result_no_crosscheck")]);
+        s.run_crosscheck = true;
+        s.items[0].findings = vec!["CROSSCHECK_UNAVAILABLE".into()];
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Limited);
+        assert!(s.not_checked()[0].contains('1'), "{:?}", s.not_checked());
+        s.items[0].findings.clear();
+        s.outcome.as_mut().unwrap().errors = 1;
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Limited);
+        s.outcome = None;
+        assert!(s.not_checked().is_empty());
     }
 
     #[test]

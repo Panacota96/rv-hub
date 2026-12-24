@@ -145,7 +145,9 @@ spaces can be typed as it is.
 The results table has one row per item — the case log, each run, each re-hashed evidence file — with its verdict
 (ok, attention, problem) and its findings by name (the code is in the tooltip). Above it, one line says the worst
 verdict and names the items that have it, followed by the findings by severity, the timestamp state and the folder
-the results are in. A green line means that these checks found no problem, not that the case is authentic. **Open
+the results are in. A green line means that these checks found no problem, not that the case is authentic. The
+line is amber when not every item was checked or some checks could not be made, and the lines below it say what was not
+checked. The Case tab keeps naming the items with a problem until they verify without one, while the app is open. **Open
 report** opens the statistics page in the report language; **Open run folder** opens that folder:
 `<case>/runs/rv-hub/<RUN-ID>`, or the output folder when the case log is broken, because a broken case is never
 written to.

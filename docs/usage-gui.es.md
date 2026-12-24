@@ -157,7 +157,10 @@ estimado y **Cancelar**. La tabla de resultados tiene una fila por elemento —e
 archivo de evidencia recalculado— con su resultado (ok, atención, problema) y sus hallazgos por nombre (el código
 está en la ayuda emergente). Encima, una línea indica el peor resultado y nombra los elementos que lo tienen, seguida de
 los hallazgos por severidad, el estado del sello de tiempo y la carpeta de los resultados. Una línea verde significa
-que estas comprobaciones no encontraron problemas, no que el caso sea auténtico. **Abrir informe** abre la página de
+que estas comprobaciones no encontraron problemas, no que el caso sea auténtico. La línea es ámbar
+cuando no se revisaron todos los elementos o alguna comprobación no se pudo hacer, y las líneas siguientes dicen qué no
+se comprobó. La pestaña Caso sigue nombrando los elementos con un problema hasta que se verifiquen sin él, mientras la
+aplicación esté abierta. **Abrir informe** abre la página de
 estadísticas en el idioma de los informes; **Abrir carpeta de la ejecución** abre esa carpeta:
 `<case>/runs/rv-hub/<RUN-ID>`, o la carpeta de salida cuando el registro del caso está roto, porque nunca se escribe en
 un caso roto.

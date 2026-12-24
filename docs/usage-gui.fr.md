@@ -160,7 +160,10 @@ ou appuyez sur Entrée : un chemin avec des espaces peut être saisi tel quel.
 fichier de scellé recalculé — avec son résultat (ok, attention, problème) et ses constats par nom (le code
 est dans l'infobulle). Au-dessus, une ligne indique le pire résultat et nomme les éléments concernés, suivie des
 constats par gravité, de l'état de l'horodatage et du dossier des résultats. Une ligne verte signifie que ces contrôles
-n'ont trouvé aucun problème, pas que l'affaire est authentique. **Ouvrir le rapport** ouvre la page de statistiques dans
+n'ont trouvé aucun problème, pas que l'affaire est authentique. La ligne est orange
+quand tous les éléments n'ont pas été vérifiés ou que certains contrôles n'ont pas pu être faits, et les lignes suivantes
+disent ce qui n'a pas été contrôlé. L'onglet Affaire continue de nommer les éléments avec un problème jusqu'à ce qu'ils
+soient vérifiés sans problème, tant que l'application est ouverte. **Ouvrir le rapport** ouvre la page de statistiques dans
 la langue des rapports ; **Ouvrir le dossier de l'exécution** ouvre ce dossier : `<case>/runs/rv-hub/<RUN-ID>`, ou le
 dossier de sortie quand le journal de l'affaire est rompu, car on n'écrit jamais dans une affaire rompue.
 

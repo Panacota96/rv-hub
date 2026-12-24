@@ -1637,8 +1637,17 @@ impl HubApp {
         if log_broken {
             ui.colored_label(RED, format!("• {}", tr("case_log_broken")));
         }
+        let verified = self.state.verify.problems_in(&c.view.dir);
+        if !verified.is_empty() {
+            let line = label_value(
+                &self.state.ui_lang,
+                &tr("st_verify_problem"),
+                &verified.join(", "),
+            );
+            ui.colored_label(RED, format!("• {line}"));
+        }
         if c.view.problems.is_empty() {
-            if !log_broken {
+            if !log_broken && verified.is_empty() {
                 ui.weak(tr("no_problems"));
             }
         } else {
@@ -2197,10 +2206,13 @@ impl HubApp {
                     if let Some((verdict, text)) = v.verdict_text() {
                         let color = match verdict {
                             Verdict::Ok => GREEN,
-                            Verdict::Incomplete | Verdict::Attention => AMBER,
+                            Verdict::Incomplete | Verdict::Limited | Verdict::Attention => AMBER,
                             Verdict::Problem => RED,
                         };
                         ui.label(egui::RichText::new(text).color(color).strong().size(16.0));
+                    }
+                    for line in v.not_checked() {
+                        ui.colored_label(AMBER, line);
                     }
                     ui.label(format!(
                         "{} {} · {} {} · {}",
@@ -2370,18 +2382,44 @@ impl Default for HubApp {
     }
 }
 
-/// `rv-hub timestamp "<run>/logs"` for each run of a pending-timestamp suggestion.
+/// `<tool> timestamp "<run>/logs"` for each run of a pending-timestamp suggestion.
+///
+/// The tool and the run folder come from the case log, which someone else may have written, and the command is
+/// meant to be pasted into a shell. A command is given only for a Rakvor tool, a run folder of the usual shape and
+/// a path that no shell reads as anything but text; otherwise only the hint is shown.
 fn timestamp_commands(case_dir: &Path, s: &crate::state::case::SuggestionLine) -> Vec<String> {
     s.run_dirs
         .iter()
-        .map(|r| {
-            let logs = r
-                .split('/')
-                .fold(case_dir.to_path_buf(), |p, part| p.join(part))
-                .join("logs");
-            format!("{} timestamp \"{}\"", s.tool, logs.display())
+        .filter_map(|r| {
+            let tool = rv_hub_core::tools::KNOWN_TOOLS
+                .iter()
+                .copied()
+                .chain([rv_hub_core::TOOL_NAME])
+                .find(|t| *t == s.tool)?;
+            let run_id = r
+                .strip_prefix("runs/")?
+                .strip_prefix(tool)?
+                .strip_prefix('/')?;
+            if run_id.is_empty()
+                || !run_id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            {
+                return None;
+            }
+            let logs = case_dir.join("runs").join(tool).join(run_id).join("logs");
+            let logs = logs.to_str().filter(|p| plain_in_quotes(p))?;
+            Some(format!("{tool} timestamp \"{logs}\""))
         })
         .collect()
+}
+
+/// `text` between double quotes is only text in cmd, PowerShell (which also ends a string at a typographic quote)
+/// and Unix shells.
+fn plain_in_quotes(text: &str) -> bool {
+    !text.chars().any(|c| {
+        c.is_control() || matches!(c, '"' | '\u{201C}'..='\u{201E}' | '`' | '$' | '%' | '!')
+    })
 }
 
 fn open_path(p: &Path) {
@@ -2625,6 +2663,63 @@ mod tests {
             timestamp_commands(case, &s),
             [format!("rv-pdfauth timestamp \"{}\"", logs.display())]
         );
+    }
+
+    /// The case log may come from someone else: nothing in it may reach the clipboard as a shell command.
+    #[test]
+    fn a_hostile_case_log_never_gives_a_command_to_copy() {
+        let commands = |case: &str, tool: &str, run_dir: &str| {
+            let s = crate::state::case::SuggestionLine {
+                tool: tool.into(),
+                action: Action::Timestamp,
+                reason_key: "timestamp_pending".into(),
+                evidence_ids: vec![],
+                run_dirs: vec![run_dir.into()],
+                tool_index: None,
+            };
+            timestamp_commands(Path::new(case), &s)
+        };
+        let good = "runs/rv-pdfauth/20261224T010203Z-ab12";
+        assert_eq!(commands("CASE 1", "rv-pdfauth", good).len(), 1);
+        assert_eq!(commands("CASE 1", "rv-hub", "runs/rv-hub/R1").len(), 1);
+        for tool in [
+            "calc.exe & rv-pdfauth",
+            "rv-pdfauth\n",
+            "RV-PDFAUTH",
+            "other",
+            "",
+        ] {
+            assert!(commands("CASE 1", tool, good).is_empty(), "{tool:?}");
+        }
+        for run_dir in [
+            "",
+            "runs/rv-pdfauth/",
+            "runs/rv-hashinv/R1",
+            "runs/rv-pdfauth/R1/x",
+            "runs/rv-pdfauth/..",
+            "../runs/rv-pdfauth/R1",
+            "C:/evil/runs/rv-pdfauth/R1",
+            "runs/rv-pdfauth/R1\"; calc; \"",
+            "runs/rv-pdfauth/R1\ncalc\n",
+            "runs/rv-pdfauth/$(calc)",
+            "runs/rv-pdfauth/`calc`",
+        ] {
+            assert!(
+                commands("CASE 1", "rv-pdfauth", run_dir).is_empty(),
+                "{run_dir:?}"
+            );
+        }
+        for case in [
+            "a$(calc)",
+            "a`b",
+            "a%PATH%",
+            "a\"b",
+            "a\u{201D}; calc; \u{201C}",
+            "a\nb",
+            "a!b",
+        ] {
+            assert!(commands(case, "rv-pdfauth", good).is_empty(), "{case:?}");
+        }
     }
 
     fn verify_actions(a: &HubApp) -> Vec<String> {
