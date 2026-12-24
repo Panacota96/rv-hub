@@ -420,7 +420,7 @@ journaux, et l'entrée `timestamp_obtained` dans `audit.jsonl`.
 
 **Comment lire le résultat :** le code de sortie 0 signifie que l'horodatage a été obtenu et journalisé. Le code de
 sortie 1 signifie que l'autorité n'a pas pu être jointe ; rien n'a changé, réessayez plus tard. Le code de sortie 3
-signifie que le journal manque ou est cassé ; aucun horodatage n'est ajouté à un journal cassé. L'horodatage prouve
+signifie que le journal manque ou est cassé ; aucun horodatage n'est ajouté à un journal dont la chaîne est rompue. L'horodatage prouve
 quand le journal de vérification existait. Il n'est qualifié au sens d'eIDAS que si l'adresse de la TSA est celle
 d'un prestataire de services de confiance qualifié (QTSP) inscrit sur une liste de confiance de l'UE ; l'adresse par
 défaut (DigiCert) n'en est pas un (*to be verified* : à vérifier avec un avocat pour chaque dépôt).

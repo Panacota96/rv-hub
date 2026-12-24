@@ -406,7 +406,7 @@ the `timestamp_obtained` entry in `audit.jsonl`.
 
 **How to read the result:** exit code 0 means that the timestamp was obtained and logged. Exit code 1 means that the
 authority could not be reached; nothing changed, so try again later. Exit code 3 means that the log is missing or
-broken; no timestamp is added to a broken log. The timestamp proves when the verification log existed. It is
+broken; no timestamp is added to a log whose chain is broken. The timestamp proves when the verification log existed. It is
 eIDAS-qualified only if the TSA address is that of a qualified trust service provider (QTSP) on an EU trusted list;
 the default address (DigiCert) is not one (to be verified with counsel for each filing).
 
