@@ -1602,7 +1602,11 @@ impl HubApp {
                             "st_running" | "st_cancelled" => AMBER,
                             _ => RED,
                         };
-                        if self.state.verify.run_has_problem(&r.tool, &r.run_id) {
+                        if self
+                            .state
+                            .verify
+                            .run_has_problem(&c.view.dir, &r.tool, &r.run_id)
+                        {
                             ui.colored_label(RED, tr("st_verify_problem"));
                         } else {
                             ui.colored_label(st, tr(r.status_key));
@@ -2193,7 +2197,7 @@ impl HubApp {
                     if let Some((verdict, text)) = v.verdict_text() {
                         let color = match verdict {
                             Verdict::Ok => GREEN,
-                            Verdict::Attention => AMBER,
+                            Verdict::Incomplete | Verdict::Attention => AMBER,
                             Verdict::Problem => RED,
                         };
                         ui.label(egui::RichText::new(text).color(color).strong().size(16.0));

@@ -136,6 +136,8 @@ pub struct GuiState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Ok,
+    /// Nothing found, but not every item was checked: never shown as a clean result.
+    Incomplete,
     Attention,
     Problem,
 }
@@ -309,8 +311,13 @@ impl GuiState {
             (Verdict::Problem, problems)
         } else if !attention.is_empty() {
             (Verdict::Attention, attention)
-        } else {
+        } else if self.phase == Phase::Finished
+            && !self.items.is_empty()
+            && self.items.iter().all(|i| i.status == "ok")
+        {
             (Verdict::Ok, vec![])
+        } else {
+            (Verdict::Incomplete, with("ok"))
         })
     }
 
@@ -319,8 +326,15 @@ impl GuiState {
         let (verdict, items) = self.verdict()?;
         let key = match verdict {
             Verdict::Ok => "result_ok",
+            Verdict::Incomplete => "result_incomplete",
             Verdict::Attention => "result_attention",
             Verdict::Problem => "result_problem",
+        };
+        // A cancelled run may not even have started some items.
+        let total = if self.phase == Phase::Finished {
+            self.items.len() as u64
+        } else {
+            self.progress.total.max(self.items.len() as u64)
         };
         const NAMED: usize = 5;
         let mut names: Vec<&str> = items.iter().take(NAMED).map(|i| i.label.as_str()).collect();
@@ -331,7 +345,7 @@ impl GuiState {
             verdict,
             self.tr(key)
                 .replace("%{count}", &items.len().to_string())
-                .replace("%{total}", &self.items.len().to_string())
+                .replace("%{total}", &total.to_string())
                 .replace("%{items}", &names.join(", ")),
         ))
     }
@@ -365,9 +379,11 @@ impl GuiState {
         Some((folder, inside))
     }
 
-    /// The last verification found a problem in this run of the case it verified.
-    pub fn run_has_problem(&self, tool: &str, run_id: &str) -> bool {
+    /// The last verification was of the case in `case_dir` and found a problem in this run of it.
+    pub fn run_has_problem(&self, case_dir: &Path, tool: &str, run_id: &str) -> bool {
+        let same = |p: &Path| rv_hub_core::case::normalize(p);
         self.outcome.is_some()
+            && same(case_dir) == same(Path::new(self.case_dir.trim()))
             && self.items.iter().any(|i| {
                 i.kind == ItemKind::Run
                     && i.status == "problem"
@@ -847,6 +863,7 @@ mod tests {
     fn finished(items: &[(ItemKind, &str, &str)], log_dir: &str) -> GuiState {
         GuiState {
             case_dir: "C:/cases/A".into(),
+            phase: Phase::Finished,
             items: items
                 .iter()
                 .enumerate()
@@ -889,6 +906,15 @@ mod tests {
         assert!(text.contains("rv-pdfauth / R1"));
         s.items[1].status = "ok".into();
         assert_eq!(s.verdict_text().unwrap().0, Verdict::Ok);
+        // Cancelled while the last item was being checked, with two more to go.
+        s.phase = Phase::Cancelled;
+        s.progress.total = 5;
+        s.items[2].status = "running".into();
+        let (v, text) = s.verdict_text().unwrap();
+        assert_eq!(v, Verdict::Incomplete, "a partial check is never clean");
+        assert!(text.contains("2 of 5"), "{text}");
+        s.phase = Phase::Finished;
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Incomplete);
         let o = s.outcome.clone().unwrap();
         assert_eq!(
             s.severity_text(&o),
@@ -907,11 +933,16 @@ mod tests {
             ],
             "C:/cases/A/runs/rv-hub/R/logs",
         );
-        assert!(s.run_has_problem("rv-pdfauth", "R1"));
-        assert!(!s.run_has_problem("rv-pdfauth", "R2"));
-        assert!(!s.run_has_problem("rv-imgauth", "R1"));
+        let (a, b) = (Path::new("C:/cases/A"), Path::new("C:/cases/B"));
+        assert!(s.run_has_problem(a, "rv-pdfauth", "R1"));
+        assert!(!s.run_has_problem(a, "rv-pdfauth", "R2"));
+        assert!(!s.run_has_problem(a, "rv-imgauth", "R1"));
+        assert!(
+            !s.run_has_problem(b, "rv-pdfauth", "R1"),
+            "a copy of the case that was not verified"
+        );
         s.set_case_dir("C:/cases/B");
-        assert!(!s.run_has_problem("rv-pdfauth", "R1"), "another case");
+        assert!(!s.run_has_problem(b, "rv-pdfauth", "R1"), "another case");
     }
 
     #[test]

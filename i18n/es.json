@@ -354,6 +354,7 @@
   },
   "ui": {
     "result_ok": "No se encontró ningún problema en los %{total} elementos revisados",
+    "result_incomplete": "No se revisaron todos los elementos: %{count} de %{total} terminados, sin problemas en ellos",
     "result_attention": "Por revisar: atención en %{count} de %{total} elementos: %{items}",
     "result_problem": "PROBLEMA ENCONTRADO: la verificación falló en %{count} de %{total} elementos: %{items}",
     "items_not_processed": "elementos no se pudieron procesar",

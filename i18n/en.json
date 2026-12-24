@@ -354,6 +354,7 @@
   },
   "ui": {
     "result_ok": "No problem found in the %{total} items checked",
+    "result_incomplete": "Not every item was checked: %{count} of %{total} finished, with no problem found in them",
     "result_attention": "To review: attention in %{count} of %{total} items: %{items}",
     "result_problem": "PROBLEM FOUND: verification failed for %{count} of %{total} items: %{items}",
     "items_not_processed": "items could not be processed",
