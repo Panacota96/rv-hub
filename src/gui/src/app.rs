@@ -1652,7 +1652,8 @@ impl HubApp {
             }
         } else {
             for p in &c.view.problems {
-                ui.colored_label(AMBER, format!("• {p}"));
+                let edited = c.view.edited.contains(p);
+                ui.colored_label(if edited { RED } else { AMBER }, format!("• {p}"));
             }
         }
         self.evidence_dir_row(ui);
@@ -1752,8 +1753,8 @@ impl HubApp {
     fn suggestions(&mut self, ui: &mut egui::Ui, c: &CaseModel) {
         let title = rv_hub_core::i18n::catalog(&self.state.ui_lang).text("suggest", "title");
         Self::section_title(ui, title);
-        // A broken case log comes before any other step.
-        if c.view.case_log_intact == Some(false) {
+        // A broken case log, or an edited case.json or registry, comes before any other step.
+        if c.view.case_log_intact == Some(false) || !c.view.edited.is_empty() {
             let mut go = false;
             Self::card_frame().show(ui, |ui| {
                 ui.set_min_width(ui.available_width());

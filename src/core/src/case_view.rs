@@ -118,6 +118,9 @@ pub struct CaseView {
     pub timestamps: BTreeMap<String, u64>,
     /// Quick chain check of case-log.jsonl (None when there is none).
     pub case_log_intact: Option<bool>,
+    /// case.json or the evidence registry no longer match what the intact log recorded (also in `problems`). As with
+    /// a broken log, nothing may be added to such a case.
+    pub edited: Vec<String>,
     pub problems: Vec<String>,
 }
 
@@ -253,7 +256,8 @@ pub fn read_case(dir: &Path) -> CaseView {
         // The chain can be intact while case.json or the evidence registry no longer match what it recorded: name
         // that file here, as the verification does.
         if intact && let Err(found) = crate::case::verify_log_and_registry(dir) {
-            p.extend(found);
+            p.extend(found.iter().cloned());
+            v.edited = found;
         }
     }
 
@@ -513,6 +517,7 @@ mod tests {
             std::fs::write(d.path().join(file), text).unwrap();
             let v = read_case(d.path());
             assert_eq!(v.case_log_intact, Some(true));
+            assert!(v.edited.iter().any(|x| x.starts_with(file)));
             assert!(
                 v.problems.iter().any(|x| x.starts_with(file)),
                 "{file}: {:?}",

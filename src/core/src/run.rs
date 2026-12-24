@@ -859,6 +859,10 @@ fn pipeline(
         sink(&Event::ItemFinished {
             index: it.index,
             path: it.path.display().to_string(),
+            evidence_id: match p {
+                Plan::Evidence(e) => Some(e.evidence_id.clone()),
+                _ => None,
+            },
             status: it.status().into(),
             findings: codes,
         });

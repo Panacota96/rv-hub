@@ -32,6 +32,9 @@ pub enum Event {
     ItemFinished {
         index: u64,
         path: String,
+        /// The registered evidence this item is: two of them can be found at one path when copies share a name.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        evidence_id: Option<String>,
         status: String,
         findings: Vec<String>,
     },

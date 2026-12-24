@@ -154,9 +154,17 @@ pub struct KnownProblem {
     pub(super) path: String,
     pub(super) kind: ItemKind,
     pub(super) label: String,
-    /// Evidence found with a problem before the running re-hash. A complete one checks every registered file, also
-    /// at another path (an evidence folder was given), so what it does not report again is dropped.
-    pub(super) before_rehash: bool,
+    /// Registered evidence is recognised by its ID: its copy can move, and two copies can share a name.
+    pub(super) evidence_id: Option<String>,
+}
+
+impl KnownProblem {
+    fn is_item(&self, path: &str, evidence_id: Option<&String>) -> bool {
+        match (&self.evidence_id, evidence_id) {
+            (None, None) => case_key(Path::new(&self.path)) == case_key(Path::new(path)),
+            (a, b) => a.as_ref() == b,
+        }
+    }
 }
 
 /// A case folder to compare: Windows folder names ignore letter case.
@@ -353,7 +361,7 @@ impl GuiState {
             && !self.items.is_empty()
             && self.items.iter().all(|i| i.status == "ok")
         {
-            if errors > 0 || self.crosscheck_gaps() > 0 {
+            if errors > 0 || self.crosscheck_gaps() > 0 || self.rehashed_nothing() {
                 (Verdict::Limited, vec![])
             } else {
                 (Verdict::Ok, vec![])
@@ -413,6 +421,8 @@ impl GuiState {
         let mut out = vec![];
         if !self.run_rehash {
             out.push(self.tr("result_no_rehash"));
+        } else if self.rehashed_nothing() {
+            out.push(self.tr("result_rehash_empty"));
         }
         let gaps = self.crosscheck_gaps();
         if !self.run_crosscheck {
@@ -424,6 +434,11 @@ impl GuiState {
             );
         }
         out
+    }
+
+    /// The run was asked to re-hash, but no evidence file was reached (nothing registered, or no usable registry).
+    fn rehashed_nothing(&self) -> bool {
+        self.run_rehash && !self.items.iter().any(|i| i.kind == ItemKind::Evidence)
     }
 
     /// "High 1 \u{00B7} Medium 3 \u{00B7} Low 0 \u{00B7} Informational 1"
@@ -685,10 +700,6 @@ impl GuiState {
         self.run_lang.clone_from(&self.lang);
         self.run_rehash = self.rehash;
         self.run_crosscheck = self.crosscheck;
-        let case_dir = case_key(Path::new(self.case_dir.trim()));
-        for k in &mut self.known_problems {
-            k.before_rehash = self.rehash && k.kind == ItemKind::Evidence && k.case_dir == case_dir;
-        }
         self.phase = Phase::Running;
         self.progress = Progress::default();
         self.current_item.clear();
@@ -726,24 +737,29 @@ impl GuiState {
             Event::ItemFinished {
                 index,
                 path,
+                evidence_id,
                 status,
                 findings,
             } => {
-                let (kind, label) = classify_item(Path::new(self.case_dir.trim()), path);
+                let (kind, mut label) = classify_item(Path::new(self.case_dir.trim()), path);
+                if let Some(id) = evidence_id {
+                    label = format!("{id}  {label}");
+                }
                 let case_dir = case_key(Path::new(self.case_dir.trim()));
                 self.known_problems
-                    .retain(|k| k.case_dir != case_dir || k.path != *path);
+                    .retain(|k| k.case_dir != case_dir || !k.is_item(path, evidence_id.as_ref()));
                 if status == "problem" {
                     self.known_problems.push(KnownProblem {
                         case_dir,
                         path: path.clone(),
                         kind,
                         label: label.clone(),
-                        before_rehash: false,
+                        evidence_id: evidence_id.clone(),
                     });
                 }
                 match self.items.iter_mut().find(|i| i.index == *index) {
                     Some(i) => {
+                        i.label = label;
                         i.status = status.clone();
                         i.findings = findings.clone();
                     }
@@ -819,7 +835,6 @@ impl GuiState {
                 self.phase = if *cancelled {
                     Phase::Cancelled
                 } else {
-                    self.known_problems.retain(|k| !k.before_rehash);
                     Phase::Finished
                 };
                 self.current_item.clear();
@@ -1029,9 +1044,26 @@ mod tests {
     }
 
     fn verified(s: &mut GuiState, path: &str, status: &str, findings: &[&str]) {
+        // Test evidence is registered as "E<folder>": D:/copies/1/photo.jpg is E1.
+        let p = Path::new(path);
+        let evidence_id = path.ends_with(".jpg").then(|| {
+            let folder = p.parent().and_then(Path::file_name).unwrap();
+            format!("E{}", folder.to_string_lossy())
+        });
+        evidence_verified(s, path, evidence_id, status, findings);
+    }
+
+    fn evidence_verified(
+        s: &mut GuiState,
+        path: &str,
+        evidence_id: Option<String>,
+        status: &str,
+        findings: &[&str],
+    ) {
         s.apply(&Event::ItemFinished {
             index: s.items.len() as u64 + 1,
             path: path.into(),
+            evidence_id,
             status: status.into(),
             findings: findings.iter().map(|f| f.to_string()).collect(),
         });
@@ -1059,7 +1091,7 @@ mod tests {
             "a copy of the case that was not verified"
         );
         let log = "case-log.jsonl + case.json + registry.json";
-        let all = [log, "rv-pdfauth / R1", "1/photo.jpg"];
+        let all = [log, "rv-pdfauth / R1", "E1  1/photo.jpg"];
         assert_eq!(
             s.problems_in(a),
             all,
@@ -1076,31 +1108,26 @@ mod tests {
         assert_eq!(s.problems_in(a), all);
         s.start();
         verified(&mut s, &run("R1"), "ok", &[]);
-        assert_eq!(s.problems_in(a), [log, "1/photo.jpg"]);
+        assert_eq!(s.problems_in(a), [log, "E1  1/photo.jpg"]);
+        // The same folder typed another way is the same case, and its items are the same.
+        s.start();
+        s.case_dir = "C:/cases/B/../A".into();
+        verified(&mut s, "C:/cases/B/../A/case-log.jsonl", "ok", &[]);
+        assert_eq!(s.problems_in(a), ["E1  1/photo.jpg"]);
 
-        // A complete re-hash checks every registered file, wherever its copy is now; a cancelled one does not.
-        let end = |cancelled| Event::RunFinished {
-            items: 1,
-            bytes: 1,
-            errors: 0,
-            elapsed_ms: 1,
-            high: 0,
-            medium: 0,
-            low: 0,
-            info: 0,
-            report_dir: "r".into(),
-            log_dir: "l".into(),
-            cancelled,
-        };
-        s.apply(&end(false));
-        assert_eq!(s.problems_in(a), [log, "1/photo.jpg"], "no re-hash");
+        // A run that reaches no evidence says nothing about it; a clean copy anywhere else clears the mark.
         s.rehash = true;
-        for (cancelled, left) in [(true, 2), (false, 1)] {
-            s.start();
-            verified(&mut s, "E:/moved/1/photo.jpg", "ok", &[]);
-            s.apply(&end(cancelled));
-            assert_eq!(s.problems_in(a).len(), left);
+        s.start();
+        assert_eq!(s.problems_in(a), ["E1  1/photo.jpg"]);
+        verified(&mut s, "E:/moved/1/photo.jpg", "ok", &[]);
+        assert!(s.problems_in(a).is_empty());
+        // Two registered files found at one path: the good one does not clear the bad one.
+        s.start();
+        for (id, status) in [("E1", "problem"), ("E2", "ok")] {
+            evidence_verified(&mut s, "E:/one/photo.jpg", Some(id.into()), status, &[]);
         }
+        assert_eq!(s.problems_in(a), ["E1  one/photo.jpg"]);
+        assert_eq!(s.items[1].label, "E2  one/photo.jpg");
     }
 
     #[test]
@@ -1110,6 +1137,15 @@ mod tests {
             "C:/cases/A/runs/rv-hub/R/logs",
         );
         s.run_rehash = true;
+        assert_eq!(s.not_checked(), [s.tr("result_rehash_empty")]);
+        assert_eq!(s.verdict_text().unwrap().0, Verdict::Limited);
+        s.items.push(ItemLine {
+            index: 9,
+            kind: ItemKind::Evidence,
+            label: "E1  1/photo.jpg".into(),
+            status: "ok".into(),
+            findings: vec![],
+        });
         assert_eq!(s.verdict().unwrap().0, Verdict::Ok);
         assert!(s.not_checked().is_empty());
         s.run_rehash = false;
@@ -1261,6 +1297,7 @@ mod tests {
         s.apply(&Event::ItemFinished {
             index: 2,
             path: "x".into(),
+            evidence_id: None,
             status: "problem".into(),
             findings: vec!["RUN_LOG_BROKEN".into()],
         });
