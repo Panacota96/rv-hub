@@ -123,8 +123,8 @@ Un avis long revient à la ligne à la largeur de la fenêtre ; **Fermer**, à c
 - **Scellés** : identifiant, fichier, taille et les outils dont les exécutions ont examiné chaque élément. Une affaire
   encore sans scellé ajoute « Collecté avec RV Triage ? Enregistrez le dossier de son paquet avec RV HashInv. »
 - **Exécutions** : outil, identifiant d'exécution, heure (UTC), constats Haut / Moyen / Bas / Info, horodatage
-  (obtenu, en attente, désactivé) et état. Une exécution où la dernière vérification a trouvé un problème l'indique
-  ici.
+  (obtenu, en attente, désactivé) et état. Une exécution où une vérification de cette session a trouvé un problème
+  l'indique ici jusqu'à ce que le même contrôle n'en trouve plus.
 - **Constats par gravité** sur toutes les exécutions, et tout **problème** rencontré à la lecture du dossier. Un journal
   de l'affaire rompu est indiqué en premier, en rouge.
 - **Copies des scellés dans** (facultatif) : le dossier où sont maintenant les scellés, quand ils ne sont plus à leur

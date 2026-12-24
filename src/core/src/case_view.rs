@@ -118,8 +118,8 @@ pub struct CaseView {
     pub timestamps: BTreeMap<String, u64>,
     /// Quick chain check of case-log.jsonl (None when there is none).
     pub case_log_intact: Option<bool>,
-    /// case.json or the evidence registry no longer match what the intact log recorded (also in `problems`). As with
-    /// a broken log, nothing may be added to such a case.
+    /// case.json or the evidence registry no longer match what the intact log recorded, or the log is gone (also in
+    /// `problems`). As with a broken log, nothing may be added to such a case.
     pub edited: Vec<String>,
     pub problems: Vec<String>,
 }
@@ -259,6 +259,11 @@ pub fn read_case(dir: &Path) -> CaseView {
             p.extend(found.iter().cloned());
             v.edited = found;
         }
+    } else if dir.join(CASE_FILE).exists() {
+        // Every case starts with a log entry: without the log nothing vouches for case.json or the registry.
+        let missing = format!("{CASE_LOG} is missing: the case cannot be verified");
+        p.push(missing.clone());
+        v.edited.push(missing);
     }
 
     // Runs announced in the case log.

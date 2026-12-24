@@ -2,6 +2,7 @@
 //! results. The options changed here are recorded as `ui_*` actions; they become the verification run's audit
 //! preamble (as in every Rakvor tool) and are also copied to the hub session log by [`super::HubState`].
 
+use rv_hub_core::findings as fnd;
 use rv_hub_core::report::ItemKind;
 use rv_hub_core::{
     CrossCheckMode, Event, HashAlgo, RunConfig, TOOL_NAME, TOOL_VERSION, hash, i18n,
@@ -146,6 +147,9 @@ pub struct GuiState {
     /// Items found with a problem in this session. One stays until that same item is verified again without one:
     /// a later run that is cancelled, fails or does not reach it says nothing about it.
     pub(super) known_problems: Vec<KnownProblem>,
+    /// Number of the current run, for `known_problems`, and whether it was given a TSA CA bundle.
+    pub(super) run_number: u64,
+    pub(super) run_tsa_ca: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +160,16 @@ pub struct KnownProblem {
     pub(super) label: String,
     /// Registered evidence is recognised by its ID: its copy can move, and two copies can share a name.
     pub(super) evidence_id: Option<String>,
+    /// The run that found it: nothing in that same run clears it (an edited registry can repeat an ID).
+    run: u64,
+    /// What found it. A later run that did not make the same check says nothing about it.
+    by_crosscheck: bool,
+    with_tsa_ca: bool,
+}
+
+/// Case data on one line of the window: a line break in it must not look like a line of the app.
+fn one_line(text: &str) -> String {
+    text.replace(char::is_control, "?")
 }
 
 impl KnownProblem {
@@ -219,6 +233,8 @@ impl Default for GuiState {
             run_rehash: false,
             run_crosscheck: true,
             known_problems: vec![],
+            run_number: 0,
+            run_tsa_ca: false,
         }
     }
 }
@@ -700,6 +716,8 @@ impl GuiState {
         self.run_lang.clone_from(&self.lang);
         self.run_rehash = self.rehash;
         self.run_crosscheck = self.crosscheck;
+        self.run_number += 1;
+        self.run_tsa_ca = !self.tsa_ca.is_empty();
         self.phase = Phase::Running;
         self.progress = Progress::default();
         self.current_item.clear();
@@ -745,17 +763,39 @@ impl GuiState {
                 if let Some(id) = evidence_id {
                     label = format!("{id}  {label}");
                 }
+                let label = one_line(&label);
                 let case_dir = case_key(Path::new(self.case_dir.trim()));
-                self.known_problems
-                    .retain(|k| k.case_dir != case_dir || !k.is_item(path, evidence_id.as_ref()));
+                let found = |code: &str| findings.iter().any(|f| f == code);
+                let crosschecked = self.run_crosscheck
+                    && !found(fnd::CROSSCHECK_UNAVAILABLE)
+                    && !found(fnd::TOOL_CHANGED_SINCE_DISCOVERY);
+                let mut known = KnownProblem {
+                    run: self.run_number,
+                    by_crosscheck: found(fnd::TOOL_VERIFY_DISAGREES),
+                    with_tsa_ca: self.run_tsa_ca,
+                    case_dir,
+                    path: path.clone(),
+                    kind,
+                    label: label.clone(),
+                    evidence_id: evidence_id.clone(),
+                };
+                let (run, with_tsa_ca) = (self.run_number, self.run_tsa_ca);
+                self.known_problems.retain(|k| {
+                    if k.case_dir != known.case_dir || !k.is_item(path, evidence_id.as_ref()) {
+                        return true;
+                    }
+                    if status == "problem" {
+                        // Replaced by the new mark, which keeps what the old one asks for.
+                        known.by_crosscheck |= k.by_crosscheck && !crosschecked;
+                        known.with_tsa_ca |= k.with_tsa_ca;
+                        return false;
+                    }
+                    k.run == run
+                        || (k.by_crosscheck && !crosschecked)
+                        || (k.with_tsa_ca && !with_tsa_ca)
+                });
                 if status == "problem" {
-                    self.known_problems.push(KnownProblem {
-                        case_dir,
-                        path: path.clone(),
-                        kind,
-                        label: label.clone(),
-                        evidence_id: evidence_id.clone(),
-                    });
+                    self.known_problems.push(known);
                 }
                 match self.items.iter_mut().find(|i| i.index == *index) {
                     Some(i) => {
@@ -1128,6 +1168,69 @@ mod tests {
         }
         assert_eq!(s.problems_in(a), ["E1  one/photo.jpg"]);
         assert_eq!(s.items[1].label, "E2  one/photo.jpg");
+        // An edited registry can repeat an ID, or put a line break in it.
+        s.start();
+        for status in ["problem", "ok"] {
+            evidence_verified(
+                &mut s,
+                "E:/one/photo.jpg",
+                Some("E1\nok".into()),
+                status,
+                &[],
+            );
+        }
+        assert_eq!(
+            s.problems_in(a),
+            ["E1  one/photo.jpg", "E1?ok  one/photo.jpg"]
+        );
+    }
+
+    #[test]
+    fn a_run_that_checks_less_does_not_clear_a_mark() {
+        let a = Path::new("C:/cases/A");
+        let run = "C:/cases/A/runs/rv-pdfauth/R1/logs/audit.jsonl";
+        let mut s = GuiState {
+            case_dir: "C:/cases/A".into(),
+            ..Default::default()
+        };
+        let marked = |s: &GuiState| s.run_has_problem(a, "rv-pdfauth", "R1");
+        // Only the tool's own check found it: a run without that check says nothing about it.
+        s.crosscheck = true;
+        s.start();
+        verified(&mut s, run, "problem", &["TOOL_VERIFY_DISAGREES"]);
+        s.crosscheck = false;
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(marked(&s), "cross-check off");
+        s.start();
+        verified(&mut s, run, "problem", &["RUN_OUTPUT_CHANGED"]);
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(marked(&s), "another problem in between");
+        s.crosscheck = true;
+        for (status, code) in [
+            ("ok", "CROSSCHECK_UNAVAILABLE"),
+            ("attention", "TOOL_CHANGED_SINCE_DISCOVERY"),
+        ] {
+            s.start();
+            verified(&mut s, run, status, &[code]);
+            assert!(marked(&s), "{code}");
+        }
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(!marked(&s));
+        // Found with a TSA CA bundle: a run without one does not check the chain.
+        s.tsa_ca = "ca.pem".into();
+        s.start();
+        verified(&mut s, run, "problem", &[]);
+        s.tsa_ca.clear();
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(marked(&s), "no CA bundle");
+        s.tsa_ca = "ca.pem".into();
+        s.start();
+        verified(&mut s, run, "ok", &[]);
+        assert!(!marked(&s));
     }
 
     #[test]

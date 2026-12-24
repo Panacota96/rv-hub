@@ -367,7 +367,7 @@
     "run_outside_case": "El registro del caso, case.json o el registro de evidencias no superan la verificación, así que no se agregó nada a la carpeta del caso.",
     "need_case_folder": "Elija una carpeta de caso para empezar.",
     "drop_a_folder": "Suelte la carpeta del caso, no un archivo.",
-    "st_verify_problem": "PROBLEMA en la última verificación",
+    "st_verify_problem": "PROBLEMA encontrado por una verificación",
     "suggest_verify_broken": "El caso no supera la verificación: revíselo antes de cualquier otro paso.",
     "go_to_verify": "Ir a Verificar",
     "copy_command": "Copiar comando",

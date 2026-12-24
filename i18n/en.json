@@ -367,7 +367,7 @@
     "run_outside_case": "The case log, case.json or the evidence registry fails verification, so nothing was added to the case folder.",
     "need_case_folder": "Choose a case folder to start.",
     "drop_a_folder": "Drop the case folder, not a file.",
-    "st_verify_problem": "PROBLEM in the last verification",
+    "st_verify_problem": "PROBLEM found by a verification",
     "suggest_verify_broken": "The case does not verify: check it before any other step.",
     "go_to_verify": "Go to Verify",
     "copy_command": "Copy command",

@@ -113,7 +113,8 @@ to the window's width; **Close** next to it dismisses it.
 - **Evidence**: id, file, size and the tools whose runs examined each item. A case with no evidence yet adds
   "Collected with RV Triage? Register its package folder with RV HashInv."
 - **Runs**: tool, run id, time (UTC), findings High / Medium / Low / Info, timestamp (obtained, pending, off) and
-  status. A run in which the last verification found a problem says so here.
+  status. A run in which a verification of this session found a problem
+  says so here until the same check finds none.
 - **Findings by severity** over all runs, and any **problems** reading the folder. A broken case log is listed first, in
   red.
 - **Evidence copies in** (optional): the folder where the evidence is now, when it is no longer at its registered

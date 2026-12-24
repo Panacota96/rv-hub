@@ -120,8 +120,8 @@ pestañas. Un aviso largo se ajusta al ancho de la ventana; **Cerrar**, a su lad
 - **Evidencia**: id, archivo, tamaño y las herramientas cuyas ejecuciones examinaron cada elemento. Un caso sin
   evidencia todavía añade "¿Recolectado con RV Triage? Registre la carpeta de su paquete con RV HashInv."
 - **Ejecuciones**: herramienta, id de ejecución, hora (UTC), hallazgos Alto / Medio / Bajo / Info, sello de tiempo
-  (obtenido, pendiente, desactivado) y estado. Una ejecución en la que la última verificación encontró un problema lo
-  indica aquí.
+  (obtenido, pendiente, desactivado) y estado. Una ejecución en la que una verificación de esta sesión encontró un
+  problema lo indica aquí hasta que la misma comprobación no encuentre ninguno.
 - **Hallazgos por severidad** sobre todas las ejecuciones, y cualquier **problema** al leer la carpeta. Un registro del caso
   roto aparece primero, en rojo.
 - **Copias de la evidencia en** (opcional): la carpeta donde está ahora la evidencia, cuando ya no está en su ruta

@@ -1813,7 +1813,14 @@ impl HubApp {
                 });
                 if s.action == Action::Timestamp {
                     ui.weak(self.state.tr("suggest_timestamp_hint"));
-                    for command in timestamp_commands(&c.view.dir, s) {
+                    // Nothing may be added to a case that does not verify.
+                    let sound = c.view.case_log_intact != Some(false) && c.view.edited.is_empty();
+                    let commands = if sound {
+                        timestamp_commands(&c.view.dir, s)
+                    } else {
+                        vec![]
+                    };
+                    for command in commands {
                         ui.horizontal_wrapped(|ui| {
                             if ui.button(self.state.tr("copy_command")).clicked() {
                                 ui.ctx().copy_text(command.clone());

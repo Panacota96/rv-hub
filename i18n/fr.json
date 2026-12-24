@@ -367,7 +367,7 @@
     "run_outside_case": "Le journal de l'affaire, case.json ou le registre des scellés échoue à la vérification : rien n'a été ajouté au dossier de l'affaire.",
     "need_case_folder": "Choisissez un dossier d'affaire pour commencer.",
     "drop_a_folder": "Déposez le dossier de l'affaire, pas un fichier.",
-    "st_verify_problem": "PROBLÈME à la dernière vérification",
+    "st_verify_problem": "PROBLÈME trouvé par une vérification",
     "suggest_verify_broken": "L'affaire ne passe pas la vérification : contrôlez-la avant toute autre étape.",
     "go_to_verify": "Aller à Vérifier",
     "copy_command": "Copier la commande",
