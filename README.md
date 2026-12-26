@@ -219,6 +219,7 @@ flowchart TB
 | [docs/theory.md](docs/theory.md) | How it works: plain-language part for clients and courts, expert part for examiners and opposing experts |
 | [docs/admissibility.md](docs/admissibility.md) | Colombia, France/EU, ISO/IEC, SWGDE and US/UK requirements mapped to the hub; limits and gaps (draft pending legal review) |
 | [docs/reports.md](docs/reports.md) | Report kinds, every finding code with its severity, what it shows and what it does not prove |
+| [docs/contracts.md](docs/contracts.md) | The formats shared by all Rakvor tools: who writes each file, who reads it, rules for both |
 | [docs/case-folder.md](docs/case-folder.md) | What the hub reads in a case folder and the only things it writes |
 | [docs/forensic-audit.md](docs/forensic-audit.md) | The hub's audit trail: session log, verification run, hash chain, ISO/IEC 27037 mapping |
 | [docs/architecture.md](docs/architecture.md) | Engine, CLI and GUI; discovery, signature, launch and verify in sequence diagrams |

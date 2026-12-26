@@ -259,7 +259,7 @@ fn launch_impl(
                 case_dir.display()
             )));
         }
-        let has_case = case_dir.join(crate::case::CASE_FILE).is_file();
+        let has_case = std::fs::symlink_metadata(case_dir.join(crate::case::CASE_FILE)).is_ok();
         // Only the intake tool creates a case (case.json); the hub never does.
         if !has_case && tool.describe.role != ToolRole::Intake {
             return Err(LaunchError::NotACase(format!(

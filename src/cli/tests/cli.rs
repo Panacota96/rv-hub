@@ -915,7 +915,12 @@ fn trust_timestamp_and_signed_reports_with_test_pki() {
         .code(0)
         .stdout(predicate::str::contains("covers entry"))
         .stdout(predicate::str::contains("TSA signature valid"))
-        .stdout(predicate::str::contains("chain not checked"));
+        .stdout(predicate::str::contains("chain not checked"))
+        .stdout(
+            // The run is in a case: its case log records the end.
+            predicate::str::contains("truncation: the final entry #")
+                .and(predicate::str::contains("anchored by the case log")),
+        );
     bin()
         .arg("verify-log")
         .arg(&logs)
@@ -926,7 +931,25 @@ fn trust_timestamp_and_signed_reports_with_test_pki() {
         .stdout(predicate::str::contains(
             "chain validated to O=Rakvor TEST,CN=Rakvor TEST CA",
         ))
+        .stdout(predicate::str::contains("truncation: the final entry #"))
         .stdout(predicate::str::contains("chain not checked").not());
+    // The same in a case: said when it was not checked, silent when it was.
+    let not_checked = "timestamp authority was not checked against a trusted list";
+    bin()
+        .arg("verify-case")
+        .arg(&case)
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(not_checked))
+        .stdout(predicate::str::contains("final case-log entry: #"));
+    bin()
+        .arg("verify-case")
+        .arg(&case)
+        .arg("--tsa-ca")
+        .arg(pki.path().join("ca.pem"))
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(not_checked).not());
     // Another CA does not vouch for this TSA.
     let other = tempfile::tempdir().unwrap();
     let made = std::process::Command::new(python())

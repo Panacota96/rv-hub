@@ -201,7 +201,7 @@ pub fn looks_like_whatsapp(text: &[u8]) -> bool {
 /// folder of `evidence_dirs` in order (the same lookup as `verify --evidence-dir`).
 pub fn locate(e: &EvidenceRow, evidence_dirs: &[PathBuf]) -> Option<PathBuf> {
     let p = PathBuf::from(&e.path);
-    if p.is_file() {
+    if crate::checks::may_open(&e.path, evidence_dirs) && p.is_file() {
         return Some(p);
     }
     evidence_dirs

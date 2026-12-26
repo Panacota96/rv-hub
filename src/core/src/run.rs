@@ -14,6 +14,7 @@
 
 use crate::audit::AuditLog;
 use crate::case::{self, CASE_LOG, Case, CaseError, CaseErrorKind, CaseRole, Writer};
+use crate::casepath::without_links;
 use crate::checks::{self, RunRef};
 use crate::events::{Event, eta_ms};
 use crate::findings::{self as fnd, Finding, Severity};
@@ -193,7 +194,12 @@ fn csv_field(s: &str) -> String {
 /// Usage errors (exit 2) for a wrong folder, case id or id; Io (exit 1) when case.json cannot be read.
 pub fn preflight(cfg: &RunConfig) -> Result<(String, String), CaseError> {
     let dir = &cfg.case_dir;
-    let p = dir.join(case::CASE_FILE);
+    let p = without_links(dir, case::CASE_FILE).map_err(|e| {
+        CaseError::new(
+            CaseErrorKind::Broken,
+            format!("{}: {e}", dir.join(case::CASE_FILE).display()),
+        )
+    })?;
     if !p.is_file() {
         return Err(CaseError::new(
             CaseErrorKind::Usage,
@@ -275,7 +281,8 @@ pub fn preflight(cfg: &RunConfig) -> Result<(String, String), CaseError> {
 }
 
 fn registry_items(dir: &Path) -> Result<Vec<case::RegistryItem>, String> {
-    let p = dir.join(case::REGISTRY_JSON);
+    let p = without_links(dir, case::REGISTRY_JSON)
+        .map_err(|e| format!("{}: {e}", case::REGISTRY_JSON))?;
     if !p.is_file() {
         return Ok(vec![]);
     }
@@ -323,6 +330,12 @@ fn open_target(cfg: &RunConfig, run_id: &str, case_log_intact: bool) -> Result<T
     };
     let case = Case::open(dir)?;
     let run_rel = format!("runs/{}/{}", cfg.tool_name, run_id);
+    without_links(dir, &run_rel).map_err(|e| {
+        CaseError::new(
+            CaseErrorKind::Broken,
+            format!("{}: {run_rel}: {e}", dir.display()),
+        )
+    })?;
     let (seq, head) = case.append(
         &writer,
         "run_started",
@@ -374,7 +387,9 @@ pub fn run(
     // Snapshot of the case as found, before the hub appends anything.
     let case_log_path = dir.join(CASE_LOG);
     let case_entries = checks::read_entries(&case_log_path);
-    let case_log_bytes = std::fs::read(&case_log_path).ok();
+    let case_log_bytes = without_links(&dir, CASE_LOG)
+        .ok()
+        .and_then(|p| std::fs::read(p).ok());
     let case_log_intact = case::verify_log_and_registry(&dir).is_ok();
     let runs = checks::runs_of_case(&dir, &case_entries);
     let registry = registry_items(&dir);
@@ -600,6 +615,15 @@ fn pipeline(
         )
         .map_err(io)?;
     }
+    // Whether the item's file may be opened: not a run folder that is refused, nor a registered network path the
+    // examiner did not name.
+    let opens = |p: &Plan, path: &Path| match p {
+        Plan::CaseLog => without_links(dir, CASE_LOG).is_ok(),
+        Plan::Run(r) => r.log_dir(dir).is_ok(),
+        Plan::Evidence(e) => {
+            path != Path::new(&e.path) || checks::may_open(&e.path, &cfg.evidence_dirs)
+        }
+    };
     let size_of = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
     let mut items: Vec<Item> = Vec::with_capacity(plan.len());
     for (n, p) in plan.iter().enumerate() {
@@ -607,12 +631,12 @@ fn pipeline(
         let mut it = match p {
             Plan::CaseLog => Item::new(index, ItemKind::CaseLog, CASE_LOG, dir.join(CASE_LOG)),
             Plan::Run(r) => {
-                let mut it = Item::new(
-                    index,
-                    ItemKind::Run,
-                    r.rel.clone(),
-                    r.log_dir(dir).join("audit.jsonl"),
-                );
+                // A folder that is refused is shown as recorded and never opened (check_run says why).
+                let path = r
+                    .log_dir(dir)
+                    .map(|d| d.join("audit.jsonl"))
+                    .unwrap_or_else(|_| PathBuf::from(&r.rel));
+                let mut it = Item::new(index, ItemKind::Run, r.rel.clone(), path);
                 it.tool = Some(r.tool.clone());
                 it.run_id = Some(r.run_id.clone());
                 it
@@ -639,6 +663,7 @@ fn pipeline(
         };
         it.size = match p {
             Plan::CaseLog => case_log_bytes.map(|b| b.len() as u64).unwrap_or(0),
+            _ if !opens(p, &it.path) => 0,
             _ => size_of(&it.path),
         };
         items.push(it);
@@ -718,7 +743,7 @@ fn pipeline(
                 .iter()
                 .map(|a| (*a, hash_bytes(b, *a)))
                 .collect();
-        } else if it.path.is_file() && !algos.is_empty() {
+        } else if opens(p, &it.path) && it.path.is_file() && !algos.is_empty() {
             let index = it.index;
             let mut on_chunk = |n: u64| {
                 if last_progress.elapsed() >= PROGRESS_EVERY {
@@ -823,6 +848,10 @@ fn pipeline(
                 } else if it.hashes.is_empty() {
                     let reason = if algos.is_empty() {
                         "the registry holds no supported algorithm for it".to_string()
+                    } else if !opens(p, &it.path) {
+                        "registered on a network or device path, not opened by itself: give its folder with \
+                         --evidence-dir if you trust that location"
+                            .to_string()
                     } else if cfg.evidence_dirs.is_empty() {
                         "not found at its registered path".to_string()
                     } else {
@@ -1218,7 +1247,13 @@ fn crosscheck(
             }
         }
     }
-    let log_dir = run.log_dir(&cfg.case_dir);
+    let log_dir = match run.log_dir(&cfg.case_dir) {
+        Ok(d) => d,
+        Err(e) => {
+            unavailable(it, &mut x, e);
+            return Ok(x);
+        }
+    };
     let args = [
         std::ffi::OsString::from("verify-log"),
         log_dir.clone().into_os_string(),
@@ -1562,7 +1597,7 @@ mod tests {
                 2,
                 crate::report::ItemKind::Run,
                 r.rel.clone(),
-                r.log_dir(case).join("audit.jsonl"),
+                r.log_dir(case).unwrap().join("audit.jsonl"),
             );
             checks::check_run(case, "SAMPLE-1", &r, None, &mut it);
             it

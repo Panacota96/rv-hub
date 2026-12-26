@@ -22,6 +22,7 @@
 pub mod audit;
 pub mod case;
 pub mod case_view;
+pub mod casepath;
 pub mod checks;
 pub mod env;
 pub mod events;

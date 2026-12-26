@@ -227,6 +227,7 @@ flowchart TB
 | [docs/theory.md](docs/theory.md) | Comment il fonctionne : partie en langage simple pour les clients et les tribunaux, partie experte pour les experts et les experts de la partie adverse (en anglais) |
 | [docs/admissibility.md](docs/admissibility.md) | Exigences de Colombie, France/UE, ISO/IEC, SWGDE et États-Unis/Royaume-Uni rapportées au hub ; limites et lacunes (projet en attente de revue juridique, en anglais) |
 | [docs/reports.md](docs/reports.md) | Types de rapports, chaque code de constat avec sa gravité, ce qu'il montre et ce qu'il ne prouve pas (en anglais) |
+| [docs/contracts.md](docs/contracts.md) | Les formats communs à tous les outils Rakvor : qui écrit chaque fichier, qui le lit et les règles pour les deux (en anglais) |
 | [docs/case-folder.md](docs/case-folder.md) | Ce que le hub lit dans un dossier d'affaire et les seules choses qu'il écrit (en anglais) |
 | [docs/forensic-audit.md](docs/forensic-audit.md) | La piste d'audit du hub : journal de session, exécution de vérification, chaîne d'empreintes, correspondance ISO/IEC 27037 (en anglais) |
 | [docs/architecture.md](docs/architecture.md) | Moteur, CLI et GUI ; découverte, signature, lancement et vérification en diagrammes de séquence (en anglais) |
