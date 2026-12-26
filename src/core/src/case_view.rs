@@ -7,6 +7,7 @@
 //! verification: `run::run` (`rv-hub verify`) checks the chains.
 
 use crate::case::{CASE_FILE, CASE_LOG, REGISTRY_JSON};
+use crate::casepath::{list, run_folder, safe_run_dir, without_links};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -124,7 +125,15 @@ pub struct CaseView {
     pub problems: Vec<String>,
 }
 
-fn read_json(p: &Path, problems: &mut Vec<String>) -> Option<Value> {
+/// `rel` in the case folder. A link on the way is a problem and is not followed.
+fn local(dir: &Path, rel: &str, problems: &mut Vec<String>) -> Option<PathBuf> {
+    without_links(dir, rel)
+        .map_err(|e| problems.push(format!("{rel}: {e}")))
+        .ok()
+}
+
+fn read_json(dir: &Path, rel: &str, problems: &mut Vec<String>) -> Option<Value> {
+    let p = &local(dir, rel, problems)?;
     if !p.is_file() {
         return None;
     }
@@ -142,7 +151,10 @@ fn read_json(p: &Path, problems: &mut Vec<String>) -> Option<Value> {
 }
 
 /// JSON Lines, skipping (and reporting) lines that are not JSON objects.
-pub(crate) fn read_jsonl(p: &Path, problems: &mut Vec<String>) -> Vec<Value> {
+fn read_jsonl(dir: &Path, rel: &str, problems: &mut Vec<String>) -> Vec<Value> {
+    let Some(p) = &local(dir, rel, problems) else {
+        return vec![];
+    };
     let Ok(text) = std::fs::read_to_string(p) else {
         return vec![];
     };
@@ -178,20 +190,44 @@ fn ids(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Run folders on disk: (tool, run id, "runs/<tool>/<RUN>").
+/// The folder of a listed run, or why it is not opened: see [`run_folder`]. `runs` or a tool folder stands for the
+/// runs below it that [`run_folders`] could not list.
+pub(crate) fn listed_folder(
+    dir: &Path,
+    rel: &str,
+    tool: &str,
+    run_id: &str,
+) -> Result<PathBuf, String> {
+    if rel == "runs" || safe_run_dir(&format!("{rel}/-")) {
+        list(&without_links(dir, rel)?).map_err(|e| format!("cannot be listed ({e})"))?;
+    }
+    run_folder(dir, rel, if tool == "?" { "" } else { tool }, run_id)
+}
+
+/// Run folders on disk: (tool, run id, "runs/<tool>/<RUN>"). A link in the place of a folder, or a folder that cannot
+/// be listed, is given with an empty run id and not followed: [`listed_folder`] says why.
 pub(crate) fn run_folders(dir: &Path) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
-    for t in std::fs::read_dir(dir.join("runs"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        if !t.path().is_dir() {
+    let Some(tools) = without_links(dir, "runs").ok().and_then(|p| list(&p).ok()) else {
+        return vec![(String::new(), String::new(), "runs".into())];
+    };
+    let is_link = |e: &std::fs::DirEntry| e.file_type().is_ok_and(|t| t.is_symlink());
+    let is_dir = |e: &std::fs::DirEntry| e.file_type().is_ok_and(|t| t.is_dir());
+    for t in tools {
+        let tool = t.file_name().to_string_lossy().into_owned();
+        if is_link(&t) {
+            out.push((tool.clone(), String::new(), format!("runs/{tool}")));
             continue;
         }
-        let tool = t.file_name().to_string_lossy().into_owned();
-        for r in std::fs::read_dir(t.path()).into_iter().flatten().flatten() {
-            if r.path().is_dir() {
+        if !is_dir(&t) {
+            continue;
+        }
+        let Ok(entries) = list(&t.path()) else {
+            out.push((tool.clone(), String::new(), format!("runs/{tool}")));
+            continue;
+        };
+        for r in entries {
+            if is_dir(&r) || is_link(&r) {
                 let run = r.file_name().to_string_lossy().into_owned();
                 out.push((tool.clone(), run.clone(), format!("runs/{tool}/{run}")));
             }
@@ -230,7 +266,8 @@ pub fn read_case(dir: &Path) -> CaseView {
         ..Default::default()
     };
     let p = &mut v.problems;
-    match read_json(&dir.join(CASE_FILE), p) {
+    let has_case_file = std::fs::symlink_metadata(dir.join(CASE_FILE)).is_ok();
+    match read_json(dir, CASE_FILE, p) {
         Some(c) => {
             if c["schema"] != crate::case::SCHEMA_CASE {
                 p.push(format!(
@@ -243,23 +280,24 @@ pub fn read_case(dir: &Path) -> CaseView {
             v.jurisdiction = s(&c["jurisdiction"]);
             v.created_utc = s(&c["created_utc"]);
         }
-        None if !dir.join(CASE_FILE).exists() => {
-            p.push(format!("{CASE_FILE} is missing: not a case folder yet"))
-        }
+        None if !has_case_file => p.push(format!("{CASE_FILE} is missing: not a case folder yet")),
         None => {}
     }
     let log_path = dir.join(CASE_LOG);
-    let log = read_jsonl(&log_path, p);
-    if log_path.is_file() {
+    let log = read_jsonl(dir, CASE_LOG, p);
+    if without_links(dir, CASE_LOG).is_err() {
+        // A link in its place: already a problem. Nothing vouches for the case.
+        v.case_log_intact = Some(false);
+    } else if log_path.is_file() {
         let intact = crate::audit::verify(&log_path).is_ok();
         v.case_log_intact = Some(intact);
         // The chain can be intact while case.json or the evidence registry no longer match what it recorded: name
         // that file here, as the verification does.
-        if intact && let Err(found) = crate::case::verify_log_and_registry(dir) {
+        if intact && let Err(found) = crate::checks::log_and_registry(dir) {
             p.extend(found.iter().cloned());
             v.edited = found;
         }
-    } else if dir.join(CASE_FILE).exists() {
+    } else if has_case_file {
         // Every case starts with a log entry: without the log nothing vouches for case.json or the registry.
         let missing = format!("{CASE_LOG} is missing: the case cannot be verified");
         p.push(missing.clone());
@@ -275,10 +313,12 @@ pub fn read_case(dir: &Path) -> CaseView {
         match e["action"].as_str() {
             Some("run_started") => {
                 let run_dir = d["run_dir"].as_str().unwrap_or_default().to_string();
+                let tool = d["tool"].as_str().unwrap_or("?").to_string();
                 rows.push(RunRow {
-                    tool: d["tool"].as_str().unwrap_or("?").to_string(),
                     run_id: rid.clone(),
-                    folder_present: !run_dir.is_empty() && dir.join(&run_dir).is_dir(),
+                    folder_present: listed_folder(dir, &run_dir, &tool, &rid)
+                        .is_ok_and(|p| p.is_dir()),
+                    tool,
                     run_dir,
                     version: s(&d["version"]),
                     role: s(&d["role"]),
@@ -342,13 +382,24 @@ pub fn read_case(dir: &Path) -> CaseView {
     }
     for r in &mut rows {
         if !r.folder_present {
-            if !r.run_dir.is_empty() {
-                p.push(format!("{}: run folder is missing", r.run_dir));
+            if r.run_dir.is_empty() {
+                p.push(format!(
+                    "run {}: the case log names no folder for it",
+                    r.run_id
+                ));
+            } else {
+                p.push(match listed_folder(dir, &r.run_dir, &r.tool, &r.run_id) {
+                    Ok(_) => format!("{}: run folder is missing", r.run_dir),
+                    Err(e) => format!("{}: {e}", r.run_dir),
+                });
             }
             continue;
         }
-        let run_dir = dir.join(&r.run_dir);
-        let audit = read_jsonl(&run_dir.join("logs").join("audit.jsonl"), p);
+        if let Err(e) = listed_folder(dir, &r.run_dir, &r.tool, &r.run_id) {
+            p.push(format!("{}: {e}", r.run_dir));
+            continue;
+        }
+        let audit = read_jsonl(dir, &format!("{}/logs/audit.jsonl", r.run_dir), p);
         let recorded = match r.timestamp {
             TimestampStatus::Obtained => Some("ok"),
             TimestampStatus::Pending => Some("pending"),
@@ -359,7 +410,7 @@ pub fn read_case(dir: &Path) -> CaseView {
         if r.version.is_none() {
             r.version = audit.first().and_then(|e| s(&e["details"]["version"]));
         }
-        if let Some(st) = read_json(&run_dir.join("reports").join("statistics.json"), p) {
+        if let Some(st) = read_json(dir, &format!("{}/reports/statistics.json", r.run_dir), p) {
             r.severity = SeverityTotals::from_json(&st["findings_by_severity"]);
             if r.items.is_none() {
                 r.items = st["totals"]["items"].as_u64();
@@ -396,7 +447,7 @@ pub fn read_case(dir: &Path) -> CaseView {
     }
 
     // Evidence registry.
-    if let Some(reg) = read_json(&dir.join(REGISTRY_JSON), p) {
+    if let Some(reg) = read_json(dir, REGISTRY_JSON, p) {
         let items = reg["items"].as_array().cloned().unwrap_or_default();
         for (i, it) in items.iter().enumerate() {
             let Some(id) = it["evidence_id"].as_str() else {

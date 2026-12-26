@@ -8,7 +8,8 @@
 //! - every value of `i18n/{en,es,fr}.json` (the `ui` section and the rest: suggestions, brand line, findings);
 //! - every string and character literal of the GUI crate (`src/gui/src`) and of the core files whose texts reach
 //!   the window (launch and install errors, discovery warnings, case view, verification messages); `trust.rs`
-//!   is left out (its only non-ASCII literals are test inputs) and so is `report/` (PDF and HTML, not egui);
+//!   is left out (its only non-ASCII literals are test inputs) and so is `report/` (PDF and HTML, not egui); of
+//!   `casepath.rs` the messages are read, not its tests nor the single characters it names to replace them;
 //!
 //! and checks each character against the fonts of a headless egui context, for both font families.
 //! User data (paths, file names in other scripts) is not covered: it may still need system fonts.
@@ -97,7 +98,8 @@ fn literals(src: &str) -> Vec<(usize, String)> {
                 }
             }
         } else if ch == 'r'
-            && (i == 0 || !ident(c[i - 1]))
+            // Also after the `b` of a byte string (br"...").
+            && (i == 0 || !ident(c[i - 1]) || (c[i - 1] == 'b' && (i == 1 || !ident(c[i - 2]))))
             && matches!(c.get(i + 1), Some('"') | Some('#'))
         {
             // r"..." or r#"..."#
@@ -239,7 +241,15 @@ fn shown_texts() -> Vec<(String, String)> {
     for f in files {
         let src = std::fs::read_to_string(&f).unwrap();
         let rel = f.strip_prefix(root()).unwrap_or(&f).display().to_string();
-        for (line, s) in literals(&src) {
+        let casepath = f.file_name().is_some_and(|n| n == "casepath.rs");
+        let shown = match src.split_once("#[cfg(test)]") {
+            Some((code, _)) if casepath => code,
+            _ => &src,
+        };
+        for (line, s) in literals(shown) {
+            if casepath && s.chars().count() == 1 {
+                continue;
+            }
             texts.push((format!("{rel}:{line}"), s));
         }
     }

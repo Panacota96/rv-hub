@@ -173,6 +173,9 @@ Diez elementos: el registro del caso, las cuatro ejecuciones, los cinco archivos
 - `--evidence-dir` indica al hub dónde están ahora las copias, cuando no están en su ruta registrada (se buscan por
   nombre de archivo). La muestra lo necesita: su registro guarda la carpeta temporal que tenía la evidencia en el
   ingreso.
+- Una ruta registrada en otro equipo o en un dispositivo no se abre por sí sola, porque la escribió quien creó el
+  caso. Indique su carpeta con `--evidence-dir` si confía en esa ubicación; si no, el elemento
+  se informa como faltante, con este motivo.
 - `--crosscheck auto` (por defecto) pregunta a la herramienta instalada y firmada por Rakvor de cada ejecución.
   `--tool-exe NAME=PATH` usa un ejecutable concreto sea cual sea su firma (registrado como sustitución).
   `--crosscheck off` lo omite.
@@ -358,7 +361,7 @@ rv-hub verify --case-dir D:\cases\CASE-2026-014 --tsa-ca C:\certs\tsa-roots.pem
 rv-hub verify-log D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs --tsa-ca C:\certs\tsa-roots.pem
 ```
 
-`verify-case` también comprueba la firma de la TSA, nunca la cadena.
+`verify-case` también comprueba la firma de la TSA, y la cadena con `--tsa-ca`.
 
 ## 5. Verificar un log, el registro propio del hub, un caso rápidamente
 
@@ -369,11 +372,15 @@ rv-hub verify-case D:\cases\CASE-2026-014                               # quick,
 python3 tests\verify_chain.py D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs   # independent check
 ```
 
+Una ruta en una carpeta compartida de red la escribió quien creó el caso, así que ninguna herramienta la abre por sí
+sola. `verify-case` la nombra y solo la abre con `--allow-network-paths`. `verify-log`
+sin `--tsa-ca` imprime `truncation not excluded`, porque cualquiera puede crear un sello de tiempo.
+
 `verify-log` sobre una ejecución de un caso imprime también la línea de truncamiento, p. ej.
 `truncation: the final entry #47 is anchored by the case log (run_finished)`. Sobre un log de sesión dice
-`truncation not detectable without a timestamp or case record`. `verify-case` difiere de `verify` en un punto que
-importa: informa de una carpeta de ejecución no anunciada como advertencia (salida 0), donde `verify` levanta
-`RUN_NOT_IN_CASE_LOG` (salida 3) ([case-folder.md](case-folder.md#verify-and-verify-case)).
+`truncation not detectable without a timestamp or case record`. `verify-case` y `verify`
+encuentran los mismos problemas en un caso y ambos salen con 3; `verify` escribe además un informe y contrasta cada
+ejecución con su herramienta ([case-folder.md](case-folder.md#verify-and-verify-case)).
 
 ## 6. Solución de problemas
 

@@ -103,16 +103,16 @@ sequenceDiagram
 ## `verify` and `verify-case`
 
 The hub has both. `verify-case` is the check every Rakvor tool carries (same code in each); `verify` is the hub's
-whole-case verification, which adds reports, the review-log check, the cross-check and the re-hash with
-`--evidence-dir`. (`rv-hub verify-log <run>/logs` does check a run's review log.)
+whole-case verification, which adds reports, the cross-check and the re-hash with `--evidence-dir`. `verify` includes
+every problem that `verify-case` finds, as a high finding (exit 3).
 
 | | `rv-hub verify-case CASE` | `rv-hub verify --case-dir CASE` |
 | --- | --- | --- |
 | Case-log chain, `case.json`, registry digest | ✔ | ✔ (`CASE_LOG_BROKEN`) |
 | Every announced run: chain, `case_linked`, end-of-run head, timestamps | ✔ | ✔ (`RUN_LOG_BROKEN`) |
 | Every output a run's audit log records (reports, registers), re-hashed (`outputs.rs`) | ✔ (`outputs: N verified of M recorded`) | ✔ (`RUN_OUTPUT_CHANGED`, one per file) |
-| A run folder the case log never announced | **warning, exit 0** | **`RUN_NOT_IN_CASE_LOG`, high, exit 3** |
-| Review logs | — (not checked by the hub's `verify-case`) | ✔ (`REVIEW_LOG_BROKEN`) |
+| A run folder the case log never announced | ✔ (problem, exit 3) | ✔ (`RUN_NOT_IN_CASE_LOG`) |
+| Review logs | ✔ | ✔ (`REVIEW_LOG_BROKEN`) |
 | Unknown `*.jsonl` logs | — | `UNKNOWN_LOG_FORMAT` |
 | Cross-check with each run's tool | — | ✔ (`--crosscheck auto`) |
 | Re-hash | `--rehash`, registered paths only | `--rehash`, `--evidence`, `--evidence-dir` |
@@ -132,3 +132,23 @@ tools run.
    ([theory.md B8](theory.md#b8-the-hash-register-and-the-append-only-case-log-prefix-rule)).
 4. Check each timestamp token's TSA signature with OpenSSL or rv-certcheck
    ([forensic-audit.md](forensic-audit.md#timestamps)).
+
+## What `verify-case` reports besides
+
+| Observation | Result |
+| --- | --- |
+| Registry, case log and the log of the registering run do not agree, in either direction: an item whose path, hashes or origin differ from what the run logged, an item that is missing or that no run added, a registration in one log that the other does not hold | problem |
+| A run folder that the case log does not announce | problem: its entries were removed, or the folder was added |
+| A run that finished, without `run_finished` in the case log | problem: the entry was removed, or the app stopped between the two writes |
+| A `run_dir` that is not this run's folder in the case, or a link on the way | problem; it is not opened |
+| A `review.jsonl` that was edited or belongs to another run | problem |
+| A file in `reports/` or `logs/` that the audit log does not record | warning with its name |
+| A registered item on a network path | warning; opened only with `--rehash --allow-network-paths` |
+| A registered item on a device path, or behind a link that cannot be read | warning; never opened |
+| `evidence/registry.csv` that differs from `registry.json` | warning |
+| A file in `runs/` that is no run folder (`.DS_Store`, `desktop.ini`) | warning |
+| A timestamp whose authority was not checked | warning |
+
+Nothing in a case is signed with a secret key: someone who rewrites **all** its logs, or cuts them at the end
+together with the run folders, leaves a case that verifies. The output says so every time and prints the final
+hash of the case log: write it down outside the case (in the minutes, for example) and compare it later.

@@ -496,7 +496,8 @@ the case is still reported `CASE_LOG_BROKEN` and exits 3.
 With `--rehash` (or `--evidence E0001,…`, which implies it), each registered item is planned, except an item whose
 path is registered again later (the later registration supersedes it; `evidence_superseded` is logged).
 
-- **Where:** the registered path if it is a file, else `<dir>/<file name>` for each `--evidence-dir` in order
+- **Where:** the registered path if it is a file (on a network or device path only when an `--evidence-dir` names its
+  folder or one above it: `checks::may_open`), else `<dir>/<file name>` for each `--evidence-dir` in order
   (`checks::locate`). Matching is by file name only, so the examiner must make sure the folder holds the right
   copies; the digest comparison then shows whether they are.
 - **Algorithms:** at most two per read: first an algorithm the registry holds (one of the examiner's `--hash`

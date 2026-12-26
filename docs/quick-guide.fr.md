@@ -380,6 +380,8 @@ Options de verify :
        outputs: 60 verified of 60 recorded (sha256)
    OK  case SAMPLE-1: 14 case-log entries, 5 registered items, 6 runs verified: case
        outputs: 317 verified of 317 recorded by the runs' audit logs
+       final case-log entry: #14 9f2c…
+       note: a case whose logs were all rewritten, or cut at the end with their run folders, cannot be told from an original: compare the final hash with a copy kept elsewhere
    ```
 
 3. Ajoutez `--tsa-ca <TSA roots.pem>` à `verify-log` pour contrôler aussi la chaîne de certificats de la TSA, et
@@ -390,7 +392,10 @@ Options de verify :
 **Comment lire le résultat :** `OK` (code de sortie 0) signifie qu'aucune entrée n'a été modifiée, supprimée ou
 réordonnée, que le journal atteint toujours l'entrée enregistrée par le journal de l'affaire (la ligne `truncation` dit quelles entrées sont ancrées), et que chaque sortie enregistrée a
 toujours son empreinte. `verify-case` est le même contrôle que dans chaque outil Rakvor ; `verify` (tâche 4) y ajoute
-le rapport, les constats par élément et le contrôle croisé. `BROKEN` (code de sortie 3) liste un problème par ligne.
+le rapport, les constats par élément et le contrôle croisé. Un dossier d'exécution que le journal de l'affaire n'annonce pas, ou une exécution terminée
+dont la fin y manque, est aussi un problème. Les éléments enregistrés sur un chemin réseau sont nommés, pas ouverts,
+sauf si vous ajoutez `--allow-network-paths` : ce chemin a été écrit par la personne qui a créé l'affaire. Ajoutez
+`--tsa-ca <fichier de CA>` pour vérifier aussi qui a émis les horodatages ; sans lui, c'est un avertissement. `BROKEN` (code de sortie 3) liste un problème par ligne.
 Le code de sortie 1 signifie que le journal ou le fichier `--tsa-ca` ne peut pas être lu (`verify-log`), ou que le
 dossier n'est pas un dossier d'affaire (`verify-case`).
 

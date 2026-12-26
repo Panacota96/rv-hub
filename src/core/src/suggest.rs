@@ -200,14 +200,7 @@ pub fn looks_like_whatsapp(text: &[u8]) -> bool {
 /// Where a registered file is now: its registered path when it is a file, else `<dir>/<file name>` for each
 /// folder of `evidence_dirs` in order (the same lookup as `verify --evidence-dir`).
 pub fn locate(e: &EvidenceRow, evidence_dirs: &[PathBuf]) -> Option<PathBuf> {
-    let p = PathBuf::from(&e.path);
-    if p.is_file() {
-        return Some(p);
-    }
-    evidence_dirs
-        .iter()
-        .map(|d| d.join(&e.file_name))
-        .find(|c| c.is_file())
+    crate::checks::locate_file(&e.path, evidence_dirs)
 }
 
 fn reason_for(tool: &str) -> &'static str {
@@ -553,7 +546,14 @@ pub fn suggest_with(
         .find(|d| d.role == ToolRole::Intake)
         .map(|d| d.tool.clone())
         .unwrap_or_else(|| "rv-hashinv".into());
-    if view.case_id.is_none() || view.evidence.is_empty() {
+    // A case file or registry that is there but refused or damaged is a problem of the case, not a case without
+    // evidence.
+    let there = |rel: &str| std::fs::symlink_metadata(view.dir.join(rel)).is_ok();
+    let damaged = (view.case_id.is_none() && there(crate::case::CASE_FILE))
+        || (view.evidence.is_empty()
+            && there(crate::case::REGISTRY_JSON)
+            && view.problems.iter().any(|p| p.contains("registry.json")));
+    if !damaged && (view.case_id.is_none() || view.evidence.is_empty()) {
         out.push(Suggestion {
             tool: intake,
             action: Action::Launch,

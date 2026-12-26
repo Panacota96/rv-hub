@@ -175,6 +175,9 @@ Dix éléments : le journal de l'affaire, les quatre exécutions, les cinq fichi
 - `--evidence-dir` indique au hub où sont maintenant les copies, quand elles ne sont pas à leur chemin enregistré
   (cherchées par nom de fichier). L'exemple en a besoin : son registre garde le dossier temporaire où étaient les
   scellés à l'enregistrement.
+- Un chemin enregistré sur un autre ordinateur ou un périphérique n'est pas ouvert de lui-même, car c'est l'auteur de
+  l'affaire qui l'a écrit. Indiquez son dossier avec `--evidence-dir` si vous faites confiance à cet emplacement ;
+  sinon, l'élément est signalé comme manquant, avec ce motif.
 - `--crosscheck auto` (par défaut) interroge l'outil installé et signé par Rakvor de chaque exécution.
   `--tool-exe NAME=PATH` utilise un exécutable précis quelle que soit sa signature (enregistré comme substitution).
   `--crosscheck off` l'omet.
@@ -362,7 +365,7 @@ rv-hub verify --case-dir D:\cases\CASE-2026-014 --tsa-ca C:\certs\tsa-roots.pem
 rv-hub verify-log D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs --tsa-ca C:\certs\tsa-roots.pem
 ```
 
-`verify-case` contrôle aussi la signature de la TSA, jamais la chaîne.
+`verify-case` contrôle aussi la signature de la TSA, et la chaîne avec `--tsa-ca`.
 
 ## 5. Vérifier un journal, la trace propre du hub, une affaire rapidement
 
@@ -373,11 +376,15 @@ rv-hub verify-case D:\cases\CASE-2026-014                               # quick,
 python3 tests\verify_chain.py D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs   # independent check
 ```
 
+Un chemin sur un partage réseau a été écrit par la personne qui a créé l'affaire : aucun outil ne l'ouvre de lui-même.
+`verify-case` le nomme et ne l'ouvre qu'avec `--allow-network-paths`. `verify-log` sans
+`--tsa-ca` affiche `truncation not excluded`, car n'importe qui peut créer un horodatage.
+
 `verify-log` sur une exécution d'une affaire affiche aussi la ligne de troncature, par ex.
 `truncation: the final entry #47 is anchored by the case log (run_finished)`. Sur un journal de session, il indique
-`truncation not detectable without a timestamp or case record`. `verify-case` diffère de `verify` sur un point qui
-compte : il signale un dossier d'exécution non annoncé comme un avertissement (sortie 0), là où `verify` lève
-`RUN_NOT_IN_CASE_LOG` (sortie 3) ([case-folder.md](case-folder.md#verify-and-verify-case)).
+`truncation not detectable without a timestamp or case record`. `verify-case` et `verify`
+trouvent les mêmes problèmes dans une affaire et sortent tous deux avec 3 ; `verify` écrit en plus un rapport et compare
+chaque exécution avec son outil ([case-folder.md](case-folder.md#verify-and-verify-case)).
 
 ## 6. Dépannage
 
