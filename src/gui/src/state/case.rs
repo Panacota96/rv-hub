@@ -148,7 +148,8 @@ impl CaseModel {
                 folder_present: r.folder_present,
             })
             .collect();
-        let is_case = view.dir.join(rv_hub_core::case::CASE_FILE).is_file();
+        let is_case =
+            std::fs::symlink_metadata(view.dir.join(rv_hub_core::case::CASE_FILE)).is_ok();
         CaseModel {
             view,
             evidence,

@@ -7,7 +7,7 @@
 //! verification: `run::run` (`rv-hub verify`) checks the chains.
 
 use crate::case::{CASE_FILE, CASE_LOG, REGISTRY_JSON};
-use crate::casepath::{run_folder, without_links};
+use crate::casepath::{list, run_folder, safe_run_dir, without_links};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -190,16 +190,30 @@ fn ids(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Run folders on disk: (tool, run id, "runs/<tool>/<RUN>"). A link in the place of a folder is listed (a linked
-/// tool folder with an empty run id) and not followed: the caller finds it with [`run_folder`].
+/// The folder of a listed run, or why it is not opened: see [`run_folder`]. `runs` or a tool folder stands for the
+/// runs below it that [`run_folders`] could not list.
+pub(crate) fn listed_folder(
+    dir: &Path,
+    rel: &str,
+    tool: &str,
+    run_id: &str,
+) -> Result<PathBuf, String> {
+    if rel == "runs" || safe_run_dir(&format!("{rel}/-")) {
+        list(&without_links(dir, rel)?).map_err(|e| format!("cannot be listed ({e})"))?;
+    }
+    run_folder(dir, rel, if tool == "?" { "" } else { tool }, run_id)
+}
+
+/// Run folders on disk: (tool, run id, "runs/<tool>/<RUN>"). A link in the place of a folder, or a folder that cannot
+/// be listed, is given with an empty run id and not followed: [`listed_folder`] says why.
 pub(crate) fn run_folders(dir: &Path) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
-    let Ok(runs) = without_links(dir, "runs") else {
+    let Some(tools) = without_links(dir, "runs").ok().and_then(|p| list(&p).ok()) else {
         return vec![(String::new(), String::new(), "runs".into())];
     };
     let is_link = |e: &std::fs::DirEntry| e.file_type().is_ok_and(|t| t.is_symlink());
     let is_dir = |e: &std::fs::DirEntry| e.file_type().is_ok_and(|t| t.is_dir());
-    for t in std::fs::read_dir(runs).into_iter().flatten().flatten() {
+    for t in tools {
         let tool = t.file_name().to_string_lossy().into_owned();
         if is_link(&t) {
             out.push((tool.clone(), String::new(), format!("runs/{tool}")));
@@ -208,7 +222,11 @@ pub(crate) fn run_folders(dir: &Path) -> Vec<(String, String, String)> {
         if !is_dir(&t) {
             continue;
         }
-        for r in std::fs::read_dir(t.path()).into_iter().flatten().flatten() {
+        let Ok(entries) = list(&t.path()) else {
+            out.push((tool.clone(), String::new(), format!("runs/{tool}")));
+            continue;
+        };
+        for r in entries {
             if is_dir(&r) || is_link(&r) {
                 let run = r.file_name().to_string_lossy().into_owned();
                 out.push((tool.clone(), run.clone(), format!("runs/{tool}/{run}")));
@@ -275,7 +293,7 @@ pub fn read_case(dir: &Path) -> CaseView {
         v.case_log_intact = Some(intact);
         // The chain can be intact while case.json or the evidence registry no longer match what it recorded: name
         // that file here, as the verification does.
-        if intact && let Err(found) = crate::case::verify_log_and_registry(dir) {
+        if intact && let Err(found) = crate::checks::log_and_registry(dir) {
             p.extend(found.iter().cloned());
             v.edited = found;
         }
@@ -295,10 +313,12 @@ pub fn read_case(dir: &Path) -> CaseView {
         match e["action"].as_str() {
             Some("run_started") => {
                 let run_dir = d["run_dir"].as_str().unwrap_or_default().to_string();
+                let tool = d["tool"].as_str().unwrap_or("?").to_string();
                 rows.push(RunRow {
-                    tool: d["tool"].as_str().unwrap_or("?").to_string(),
                     run_id: rid.clone(),
-                    folder_present: run_folder(dir, &run_dir, "", &rid).is_ok_and(|p| p.is_dir()),
+                    folder_present: listed_folder(dir, &run_dir, &tool, &rid)
+                        .is_ok_and(|p| p.is_dir()),
+                    tool,
                     run_dir,
                     version: s(&d["version"]),
                     role: s(&d["role"]),
@@ -362,15 +382,20 @@ pub fn read_case(dir: &Path) -> CaseView {
     }
     for r in &mut rows {
         if !r.folder_present {
-            if !r.run_dir.is_empty() {
-                p.push(match run_folder(dir, &r.run_dir, "", &r.run_id) {
+            if r.run_dir.is_empty() {
+                p.push(format!(
+                    "run {}: the case log names no folder for it",
+                    r.run_id
+                ));
+            } else {
+                p.push(match listed_folder(dir, &r.run_dir, &r.tool, &r.run_id) {
                     Ok(_) => format!("{}: run folder is missing", r.run_dir),
                     Err(e) => format!("{}: {e}", r.run_dir),
                 });
             }
             continue;
         }
-        if let Err(e) = run_folder(dir, &r.run_dir, "", "") {
+        if let Err(e) = listed_folder(dir, &r.run_dir, &r.tool, &r.run_id) {
             p.push(format!("{}: {e}", r.run_dir));
             continue;
         }

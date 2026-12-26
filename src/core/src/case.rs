@@ -270,13 +270,15 @@ fn recorded_digest(entry: &Value) -> Option<&str> {
 
 /// SHA-256 of evidence/registry.json (None when the case has no registry yet).
 pub fn registry_digest(dir: &Path) -> Option<String> {
-    sha256_file(&dir.join(REGISTRY_JSON))
+    let p = crate::casepath::without_links(dir, REGISTRY_JSON).ok()?;
+    sha256_file(&p)
 }
 
 /// SHA-256 of `evidence/registry.csv` (None when it is missing). The CSV is a convenience copy of the registry:
 /// the case log records no digest for it, so readers and writers record this one in their own audit log.
 pub fn registry_csv_digest(dir: &Path) -> Option<String> {
-    sha256_file(&dir.join(REGISTRY_CSV))
+    let p = crate::casepath::without_links(dir, REGISTRY_CSV).ok()?;
+    sha256_file(&p)
 }
 
 /// Whether a file of the case exists. A link, or anything else that is not a file, is refused: what is written to

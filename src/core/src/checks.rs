@@ -8,8 +8,8 @@
 //! run the verify-log [`Verdict`]. Nothing is written.
 
 use crate::audit;
-use crate::case::{self, CASE_LOG, RegistryItem};
-use crate::casepath::{PathClass, classify_followed, run_folder, without_links};
+use crate::case::{self, CASE_FILE, CASE_LOG, LogState, REGISTRY_JSON, RegistryItem};
+use crate::casepath::{PathClass, classify_followed, without_links};
 use crate::findings::{self as f, Finding};
 use crate::report::{Item, Verdict};
 use serde_json::Value;
@@ -32,8 +32,7 @@ impl RunRef {
     /// The run's log folder. Err when the recorded folder is not one of this case and run, or a link is on the way:
     /// nothing is opened then.
     pub fn log_dir(&self, case_dir: &Path) -> Result<PathBuf, String> {
-        let tool = if self.tool == "?" { "" } else { &self.tool };
-        run_folder(case_dir, &self.rel, tool, &self.run_id)?;
+        crate::case_view::listed_folder(case_dir, &self.rel, &self.tool, &self.run_id)?;
         without_links(case_dir, &format!("{}/logs/audit.jsonl", self.rel))?;
         Ok(case_dir.join(&self.rel).join("logs"))
     }
@@ -99,6 +98,76 @@ pub(crate) fn read_entries(path: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// [`case::verify_log_and_registry`]; when one of the files it reads is a link, nothing is opened and the link is the
+/// problem.
+pub fn log_and_registry(dir: &Path) -> Result<LogState, Vec<String>> {
+    let links: Vec<String> = [CASE_FILE, CASE_LOG, REGISTRY_JSON]
+        .iter()
+        .filter_map(|rel| without_links(dir, rel).err().map(|e| format!("{rel}: {e}")))
+        .collect();
+    if links.is_empty() {
+        case::verify_log_and_registry(dir)
+    } else {
+        Err(links)
+    }
+}
+
+/// The part of a `verify-case` problem that is about `run`, or None when it is not about that run.
+fn about_run<'a>(problem: &'a str, run: &RunRef) -> Option<&'a str> {
+    let announced = run.started.as_ref().and_then(|_| {
+        problem
+            .strip_prefix("run ")?
+            .strip_prefix(run.run_id.as_str())?
+            .strip_prefix(": ")
+    });
+    announced.or_else(|| problem.strip_prefix(run.rel.as_str())?.strip_prefix(' '))
+}
+
+/// Adds what the check of the whole case (`verify-case`: the same code in every tool) says and no finding of `item`
+/// says yet, so that RV Hub never calls intact what `verify-case` calls broken. `run`: the run of the item, or None
+/// for the case-log item, which takes every problem that is not about one of `runs`.
+pub fn add_case_problems(
+    problems: &[String],
+    runs: &[RunRef],
+    run: Option<&RunRef>,
+    item: &mut Item,
+) {
+    for p in problems {
+        let text = match run {
+            Some(r) => match about_run(p, r) {
+                Some(t) => t,
+                None => continue,
+            },
+            None if runs.iter().any(|r| about_run(p, r).is_some()) => continue,
+            None => p.as_str(),
+        };
+        let plain = text.replace('\\', "/");
+        let short = ["case log: ", "review.jsonl "]
+            .iter()
+            .find_map(|x| plain.strip_prefix(x))
+            .unwrap_or(&plain);
+        let stated = item.findings.iter().any(|x| {
+            let said = x.params.get("problem").map(|q| q.replace('\\', "/"));
+            (x.code == f::RUN_NOT_IN_CASE_LOG && short.starts_with("is not announced"))
+                || said.is_some_and(|q| {
+                    q.contains(short)
+                        || short.contains(q.as_str())
+                        || (q.ends_with(" is missing") && short.ends_with(" is missing"))
+                })
+        });
+        if stated {
+            continue;
+        }
+        item.findings.retain(|x| x.code != f::RUN_LOG_INTACT);
+        item.findings.push(match run {
+            Some(r) => Finding::of(f::RUN_LOG_BROKEN)
+                .with("run", r.rel.clone())
+                .with("problem", text),
+            None => Finding::of(f::CASE_LOG_BROKEN).with("problem", text),
+        });
+    }
+}
+
 /// Case log, case.json and registry digest. Returns true when intact (the case may then be extended).
 pub fn check_case_log(dir: &Path, entries: &[Value], item: &mut Item) -> bool {
     item.fact("fact_case_log_entries", entries.len().to_string());
@@ -107,7 +176,7 @@ pub fn check_case_log(dir: &Path, entries: &[Value], item: &mut Item) -> bool {
         "fact_as_found",
         format!("first {} bytes of {}", item.size, CASE_LOG),
     );
-    let mut problems = match case::verify_log_and_registry(dir) {
+    let mut problems = match log_and_registry(dir) {
         Ok(state) => {
             item.fact(
                 "fact_registry_sha256",
@@ -389,7 +458,7 @@ pub fn check_run(
     // both deleted — would otherwise be only a fact next to RUN_LOG_INTACT. Exception: "the case log is broken,
     // it cannot vouch for this log's length" is the case log's problem, raised once as CASE_LOG_BROKEN on the
     // case-log item; the run then has no RUN_LOG_INTACT either (its verdict is broken).
-    let case_log_broken = audit::verify(&dir.join(CASE_LOG)).is_err();
+    let case_log_broken = !without_links(dir, CASE_LOG).is_ok_and(|p| audit::verify(&p).is_ok());
     for p in verifier_problems {
         if case_log_broken && p.ends_with(crate::verify::CASE_LOG_CANNOT_VOUCH) {
             continue;
@@ -427,7 +496,7 @@ pub fn check_run(
 }
 
 /// Whether a registered path may be opened: a network or device path was written by whoever made the case, so it is
-/// used only when the examiner gave its folder, or one above it.
+/// used only when the examiner gave its folder, or one above it, and no link leads out of that folder.
 pub fn may_open(registered: &str, evidence_dirs: &[PathBuf]) -> bool {
     let path = Path::new(registered);
     if classify_followed(path) == PathClass::Local {
@@ -436,27 +505,44 @@ pub fn may_open(registered: &str, evidence_dirs: &[PathBuf]) -> bool {
     // Compared without `..`: a path that leaves the folder given is not below it.
     let plain = case::normalize(path);
     evidence_dirs.iter().any(|d| {
-        let d = case::normalize(d).to_string_lossy().into_owned();
+        let given = case::normalize(d).to_string_lossy().into_owned();
         plain
             .ancestors()
-            .any(|a| case::same_path(&a.to_string_lossy(), &d))
+            .find(|a| case::same_path(&a.to_string_lossy(), &given))
+            .and_then(|a| plain.strip_prefix(a).ok())
+            .is_some_and(|rest| {
+                let parts: Vec<_> = rest.iter().map(|c| c.to_string_lossy()).collect();
+                below_given(d, &parts.join("/"))
+            })
     })
+}
+
+/// Whether `rest`, below a folder the examiner gave, may be opened: it stays on this computer, or the folder given is
+/// itself elsewhere (they chose it) and no link leads out of it.
+fn below_given(folder: &Path, rest: &str) -> bool {
+    classify_followed(&folder.join(rest)) == PathClass::Local
+        || (classify_followed(folder) != PathClass::Local && without_links(folder, rest).is_ok())
 }
 
 /// Where a registered evidence file is now: its registered path (see [`may_open`]), else `<dir>/<file name>` for each
 /// folder given.
 pub fn locate(item: &RegistryItem, evidence_dirs: &[PathBuf]) -> Option<PathBuf> {
-    let p = PathBuf::from(&item.path);
-    if may_open(&item.path, evidence_dirs) && p.is_file() {
+    locate_file(&item.path, evidence_dirs)
+}
+
+/// [`locate`] for a registered path.
+pub fn locate_file(registered: &str, evidence_dirs: &[PathBuf]) -> Option<PathBuf> {
+    let p = PathBuf::from(registered);
+    if may_open(registered, evidence_dirs) && p.is_file() {
         return Some(p);
     }
-    let name = item
-        .path
+    let name = registered
         .rsplit(['/', '\\'])
         .next()
         .filter(|n| !n.is_empty())?;
     evidence_dirs
         .iter()
+        .filter(|d| below_given(d, name))
         .map(|d| d.join(name))
         .find(|c| c.is_file())
 }
@@ -529,6 +615,28 @@ mod tests {
             assert!(may_open(share, &[PathBuf::from(r"\\rakvor.invalid\share")]));
             let out = r"\\rakvor.invalid\share\..\..\other\b\a.jpg";
             assert!(!may_open(out, &[PathBuf::from(r"\\rakvor.invalid\copies")]));
+        }
+    }
+
+    /// A link in a folder the examiner gave is not a way to a place they did not give.
+    #[test]
+    fn a_link_in_an_evidence_folder_is_not_followed_to_the_network() {
+        let d = tempfile::tempdir().unwrap();
+        let (given, far) = (d.path().join("copies"), d.path().join("far"));
+        std::fs::create_dir_all(&given).unwrap();
+        std::fs::create_dir_all(&far).unwrap();
+        std::fs::write(far.join("a.jpg"), "x").unwrap();
+        let dirs = [given.clone()];
+        crate::casepath::tests::link_dir(&far, &given.join("sub"));
+        // A link that stays on this computer is used.
+        let local = given.join("sub").join("a.jpg").display().to_string();
+        assert!(locate_file(&local, &dirs).is_some());
+        let share = Path::new(r"\\rakvor.invalid\share\b.jpg");
+        if cfg!(windows) && crate::casepath::tests::link_file(share, &given.join("b.jpg")) {
+            let text = given.join("b.jpg").display().to_string();
+            assert!(!may_open(&text, &dirs));
+            assert_eq!(locate_file(&text, &dirs), None);
+            assert_eq!(locate_file("E:/lost/b.jpg", &dirs), None);
         }
     }
 

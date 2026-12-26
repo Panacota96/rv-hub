@@ -103,16 +103,16 @@ sequenceDiagram
 ## `verify` and `verify-case`
 
 The hub has both. `verify-case` is the check every Rakvor tool carries (same code in each); `verify` is the hub's
-whole-case verification, which adds reports, the review-log check, the cross-check and the re-hash with
-`--evidence-dir`. (`rv-hub verify-log <run>/logs` does check a run's review log.)
+whole-case verification, which adds reports, the cross-check and the re-hash with `--evidence-dir`. `verify` includes
+every problem that `verify-case` finds, as a high finding (exit 3).
 
 | | `rv-hub verify-case CASE` | `rv-hub verify --case-dir CASE` |
 | --- | --- | --- |
 | Case-log chain, `case.json`, registry digest | ✔ | ✔ (`CASE_LOG_BROKEN`) |
 | Every announced run: chain, `case_linked`, end-of-run head, timestamps | ✔ | ✔ (`RUN_LOG_BROKEN`) |
 | Every output a run's audit log records (reports, registers), re-hashed (`outputs.rs`) | ✔ (`outputs: N verified of M recorded`) | ✔ (`RUN_OUTPUT_CHANGED`, one per file) |
-| A run folder the case log never announced | **warning, exit 0** | **`RUN_NOT_IN_CASE_LOG`, high, exit 3** |
-| Review logs | — (not checked by the hub's `verify-case`) | ✔ (`REVIEW_LOG_BROKEN`) |
+| A run folder the case log never announced | ✔ (problem, exit 3) | ✔ (`RUN_NOT_IN_CASE_LOG`) |
+| Review logs | ✔ | ✔ (`REVIEW_LOG_BROKEN`) |
 | Unknown `*.jsonl` logs | — | `UNKNOWN_LOG_FORMAT` |
 | Cross-check with each run's tool | — | ✔ (`--crosscheck auto`) |
 | Re-hash | `--rehash`, registered paths only | `--rehash`, `--evidence`, `--evidence-dir` |
@@ -151,5 +151,4 @@ tools run.
 
 Nothing in a case is signed with a secret key: someone who rewrites **all** its logs, or cuts them at the end
 together with the run folders, leaves a case that verifies. The output says so every time and prints the final
-hash of the case log: write it down outside the case (in the minutes, for example) and compare it later. A run does not open a registered network or device path by itself either: add the file, or its
-folder, to the inputs.
+hash of the case log: write it down outside the case (in the minutes, for example) and compare it later.

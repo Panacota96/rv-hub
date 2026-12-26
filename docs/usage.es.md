@@ -373,15 +373,14 @@ python3 tests\verify_chain.py D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs  
 ```
 
 Una ruta en una carpeta compartida de red la escribió quien creó el caso, así que ninguna herramienta la abre por sí
-sola. `verify-case` la nombra y solo la abre con `--allow-network-paths`. Una ejecución que toma su evidencia del
-registro se detiene y dice de qué elemento se trata: agregue ese archivo, o su carpeta, a las entradas. `verify-log`
+sola. `verify-case` la nombra y solo la abre con `--allow-network-paths`. `verify-log`
 sin `--tsa-ca` imprime `truncation not excluded`, porque cualquiera puede crear un sello de tiempo.
 
 `verify-log` sobre una ejecución de un caso imprime también la línea de truncamiento, p. ej.
 `truncation: the final entry #47 is anchored by the case log (run_finished)`. Sobre un log de sesión dice
-`truncation not detectable without a timestamp or case record`. `verify-case` difiere de `verify` en un punto que
-importa: informa de una carpeta de ejecución no anunciada como advertencia (salida 0), donde `verify` levanta
-`RUN_NOT_IN_CASE_LOG` (salida 3) ([case-folder.md](case-folder.md#verify-and-verify-case)).
+`truncation not detectable without a timestamp or case record`. `verify-case` y `verify`
+encuentran los mismos problemas en un caso y ambos salen con 3; `verify` escribe además un informe y contrasta cada
+ejecución con su herramienta ([case-folder.md](case-folder.md#verify-and-verify-case)).
 
 ## 6. Solución de problemas
 

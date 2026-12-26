@@ -35,6 +35,10 @@ impl Out<'_> {
     fn line(&mut self, s: &str) {
         let _ = writeln!(self.out, "{s}");
     }
+    /// A line with text taken from a case folder.
+    fn text(&mut self, s: &str) {
+        self.line(&rv_hub_core::casepath::printable(s));
+    }
     fn eline(&mut self, s: &str) {
         let _ = writeln!(self.err, "{s}");
     }
@@ -555,7 +559,7 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
     }
     let none = t(lang, "none");
     match &view.case_id {
-        Some(id) => w.line(&tr(
+        Some(id) => w.text(&tr(
             lang,
             "case_header",
             &[
@@ -572,18 +576,18 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
                 ("created", view.created_utc.clone().unwrap_or(none.clone())),
             ],
         )),
-        None => w.line(&t(lang, "case_none")),
+        None => w.text(&t(lang, "case_none")),
     }
-    w.line(&format!("  {}", a.case_dir.display()));
-    w.line(&tr(
+    w.text(&format!("  {}", a.case_dir.display()));
+    w.text(&tr(
         lang,
         "evidence_count",
         &[("n", view.evidence.len().to_string())],
     ));
     if view.case_id.is_some() && view.evidence.is_empty() {
-        w.line(&format!("  {}", t(lang, "evidence_none_collected")));
+        w.text(&format!("  {}", t(lang, "evidence_none_collected")));
     }
-    w.line(&t(
+    w.text(&t(
         lang,
         match view.case_log_intact {
             Some(true) => "case_log_intact",
@@ -592,7 +596,7 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
         },
     ));
     let sv = &view.severity;
-    w.line(&tr(
+    w.text(&tr(
         lang,
         "totals",
         &[
@@ -602,11 +606,11 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
             ("info", sv.info.to_string()),
         ],
     ));
-    w.line("");
+    w.text("");
     if view.runs.is_empty() {
-        w.line(&t(lang, "runs_none"));
+        w.text(&t(lang, "runs_none"));
     } else {
-        w.line(&t(lang, "runs_title"));
+        w.text(&t(lang, "runs_title"));
         let mut rows = vec![
             [
                 "col_tool",
@@ -633,26 +637,26 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
             ]);
         }
         for l in table(&rows) {
-            w.line(&format!("  {l}"));
+            w.text(&format!("  {l}"));
         }
     }
-    w.line("");
+    w.text("");
     if view.problems.is_empty() {
-        w.line(&t(lang, "problems_none"));
+        w.text(&t(lang, "problems_none"));
     } else {
-        w.line(&t(lang, "problems_title"));
+        w.text(&t(lang, "problems_title"));
         for p in &view.problems {
-            w.line(&format!("  - {p}"));
+            w.text(&format!("  - {p}"));
         }
     }
-    w.line("");
-    w.line(&format!(
+    w.text("");
+    w.text(&format!(
         "{}{}",
         i18n::catalog(lang).text("suggest", "title"),
         i18n::colon(lang).trim_end()
     ));
     if suggestions.is_empty() {
-        w.line(&format!("  {}", t(lang, "suggest_none")));
+        w.text(&format!("  {}", t(lang, "suggest_none")));
     }
     for s in &suggestions {
         let what = match s.action {
@@ -675,7 +679,7 @@ pub fn case_cmd(a: &CaseArgs, catalog: &[tools::Describe], w: &mut Out) -> u8 {
         } else {
             format!(" ({})", extra.join("; "))
         };
-        w.line(&format!(
+        w.text(&format!(
             "  - {}{extra}",
             i18n::label_value(lang, &what, &reason(lang, s))
         ));

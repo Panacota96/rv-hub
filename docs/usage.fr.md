@@ -377,15 +377,14 @@ python3 tests\verify_chain.py D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs  
 ```
 
 Un chemin sur un partage réseau a été écrit par la personne qui a créé l'affaire : aucun outil ne l'ouvre de lui-même.
-`verify-case` le nomme et ne l'ouvre qu'avec `--allow-network-paths`. Une exécution qui prend ses éléments dans le
-registre s'arrête et indique lequel est concerné : ajoutez ce fichier, ou son dossier, aux entrées. `verify-log` sans
+`verify-case` le nomme et ne l'ouvre qu'avec `--allow-network-paths`. `verify-log` sans
 `--tsa-ca` affiche `truncation not excluded`, car n'importe qui peut créer un horodatage.
 
 `verify-log` sur une exécution d'une affaire affiche aussi la ligne de troncature, par ex.
 `truncation: the final entry #47 is anchored by the case log (run_finished)`. Sur un journal de session, il indique
-`truncation not detectable without a timestamp or case record`. `verify-case` diffère de `verify` sur un point qui
-compte : il signale un dossier d'exécution non annoncé comme un avertissement (sortie 0), là où `verify` lève
-`RUN_NOT_IN_CASE_LOG` (sortie 3) ([case-folder.md](case-folder.md#verify-and-verify-case)).
+`truncation not detectable without a timestamp or case record`. `verify-case` et `verify`
+trouvent les mêmes problèmes dans une affaire et sortent tous deux avec 3 ; `verify` écrit en plus un rapport et compare
+chaque exécution avec son outil ([case-folder.md](case-folder.md#verify-and-verify-case)).
 
 ## 6. Dépannage
 

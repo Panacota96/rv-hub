@@ -390,7 +390,9 @@ pub fn run(
     let case_log_bytes = without_links(&dir, CASE_LOG)
         .ok()
         .and_then(|p| std::fs::read(p).ok());
-    let case_log_intact = case::verify_log_and_registry(&dir).is_ok();
+    let case_log_intact = checks::log_and_registry(&dir).is_ok();
+    // What `verify-case` says of the case as found: no verdict of this run may be better.
+    let case_problems = case::verify_case_with(&dir, tsa_anchors.as_deref()).problems;
     let runs = checks::runs_of_case(&dir, &case_entries);
     let registry = registry_items(&dir);
 
@@ -405,6 +407,7 @@ pub fn run(
         &case_entries,
         case_log_bytes.as_deref(),
         &runs,
+        &case_problems,
         registry,
         tsa_anchors.as_deref(),
     );
@@ -471,6 +474,7 @@ fn pipeline(
     case_entries: &[Value],
     case_log_bytes: Option<&[u8]>,
     runs: &[RunRef],
+    case_problems: &[String],
     registry: Result<Vec<case::RegistryItem>, String>,
     tsa_anchors: Option<&[x509_cert::Certificate]>,
 ) -> Result<RunSummary, String> {
@@ -798,9 +802,11 @@ fn pipeline(
         match p {
             Plan::CaseLog => {
                 checks::check_case_log(dir, case_entries, &mut it);
+                checks::add_case_problems(case_problems, runs, None, &mut it);
             }
             Plan::Run(r) => {
                 checks::check_run(dir, case_id, r, tsa_anchors, &mut it);
+                checks::add_case_problems(case_problems, runs, Some(r), &mut it);
                 tally.runs += 1;
                 if it.findings.iter().any(|f| f.code == fnd::RUN_LOG_BROKEN) {
                     tally.runs_broken += 1;
@@ -1174,7 +1180,10 @@ fn crosscheck(
     x.exe = Some(exe.display().to_string());
     x.exe_sha256 = tools::sha256_of(&exe);
     if hub == Verdict::NotVerifiable {
-        let why = "the run's log folder is missing: nothing to verify".to_string();
+        let why = match run.log_dir(&cfg.case_dir) {
+            Err(e) => format!("the run's folder was not opened: {e}"),
+            Ok(_) => "the run's log folder is missing: nothing to verify".to_string(),
+        };
         unavailable(it, &mut x, why.clone());
         it.fact("fact_crosscheck", format!("not done: {why}"));
         log.record(
@@ -1250,7 +1259,14 @@ fn crosscheck(
     let log_dir = match run.log_dir(&cfg.case_dir) {
         Ok(d) => d,
         Err(e) => {
-            unavailable(it, &mut x, e);
+            unavailable(it, &mut x, e.clone());
+            it.fact("fact_crosscheck", format!("not done: {e}"));
+            log.record(
+                "crosscheck",
+                Some(&run.rel),
+                json!({"tool": run.tool, "exe": x.exe, "outcome": "unavailable", "reason": e}),
+            )
+            .map_err(io)?;
             return Ok(x);
         }
     };
@@ -1645,6 +1661,79 @@ mod tests {
             changed[0]
         );
         assert_eq!(it.verdict, Some(crate::report::Verdict::Broken));
+    }
+
+    /// `verify` never calls a case intact that `verify-case` calls broken.
+    #[test]
+    fn verify_reports_every_problem_that_verify_case_reports() {
+        type Edit = fn(&Path);
+        let cut_the_end: Edit = |case| {
+            let p = case.join(CASE_LOG);
+            let text = std::fs::read_to_string(&p).unwrap();
+            let mut lines: Vec<&str> = text.lines().collect();
+            assert!(lines.pop().unwrap().contains("run_finished"));
+            std::fs::write(&p, lines.join("\n") + "\n").unwrap();
+        };
+        let add_a_folder: Edit = |case| {
+            std::fs::create_dir_all(case.join("runs").join("rv-pdfauth").join("R9")).unwrap();
+        };
+        let link_a_tool: Edit = |case| {
+            let far = case.with_file_name("far");
+            std::fs::create_dir_all(&far).unwrap();
+            crate::casepath::tests::link_dir(&far, &case.join("runs").join("rv-other"));
+        };
+        let link_the_csv: Edit = |case| {
+            let (csv, far) = (
+                case.join(case::REGISTRY_CSV),
+                case.with_file_name("far.csv"),
+            );
+            std::fs::rename(&csv, &far).unwrap();
+            if !crate::casepath::tests::link_file(&far, &csv) {
+                std::fs::remove_file(case.join(case::REGISTRY_JSON)).unwrap();
+            }
+        };
+        for (n, edit) in [cut_the_end, add_a_folder, link_a_tool, link_the_csv]
+            .into_iter()
+            .enumerate()
+        {
+            let d = tempfile::tempdir().unwrap();
+            let case = sample_copy(d.path());
+            edit(&case);
+            assert!(!case::verify_case(&case).problems.is_empty(), "{n}");
+            let c = cfg(&case, &d.path().join("out"));
+            let s = run(&c, &mut |_| {}, &AtomicBool::new(false)).unwrap();
+            assert!(s.high > 0, "{n}: {:?}", s.codes);
+        }
+    }
+
+    /// Each problem goes to the item it is about, once, and withdraws "intact" only there.
+    #[test]
+    fn a_problem_of_the_case_is_stated_once_on_its_item() {
+        let run = |id: &str| RunRef {
+            tool: "rv-x".into(),
+            run_id: id.into(),
+            rel: format!("runs/rv-x/{id}"),
+            started: Some(json!({})),
+            finished: None,
+        };
+        let runs = [run("R1"), run("R10")];
+        let problems = [
+            "run R1: it finished, but the case log has no run_finished for it".to_string(),
+            "E0001: registered by run R7, which the case log does not announce".to_string(),
+        ];
+        let count = |r: Option<&RunRef>| {
+            let mut it = Item::new(1, ItemKind::Run, "x", PathBuf::new());
+            it.findings.push(Finding::of(fnd::RUN_LOG_INTACT));
+            checks::add_case_problems(&problems, &runs, r, &mut it);
+            checks::add_case_problems(&problems, &runs, r, &mut it);
+            it.findings
+                .iter()
+                .map(|f| f.code.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(count(Some(&runs[0])), ["RUN_LOG_BROKEN"]);
+        assert_eq!(count(Some(&runs[1])), ["RUN_LOG_INTACT"]);
+        assert_eq!(count(None), ["CASE_LOG_BROKEN"]);
     }
 
     #[test]

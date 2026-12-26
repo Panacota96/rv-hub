@@ -357,15 +357,14 @@ python3 tests\verify_chain.py D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs  
 ```
 
 A path on a network share was written by whoever created the case, so no tool opens it by itself. `verify-case` names
-it and opens it only with `--allow-network-paths`. A run that takes its evidence from the registry stops and says
-which item it is: add that file, or its folder, to the inputs. `verify-log` without `--tsa-ca` prints `truncation not
+it and opens it only with `--allow-network-paths`. `verify-log` without `--tsa-ca` prints `truncation not
 excluded`, because anyone can make a timestamp.
 
 `verify-log` on a run in a case also prints the truncation line, e.g.
 `truncation: the final entry #47 is anchored by the case log (run_finished)`. On a session log it says
-`truncation not detectable without a timestamp or case record`. `verify-case` differs from `verify` on one point that
-matters: it reports an unannounced run folder as a warning (exit 0), where `verify` raises `RUN_NOT_IN_CASE_LOG`
-(exit 3) ([case-folder.md](case-folder.md#verify-and-verify-case)).
+`truncation not detectable without a timestamp or case record`. `verify-case` and
+`verify` find the same problems in a case and both exit with 3; `verify` also writes a report and cross-checks each run
+with its tool ([case-folder.md](case-folder.md#verify-and-verify-case)).
 
 ## 6. Troubleshooting
 
