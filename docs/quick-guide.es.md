@@ -379,6 +379,8 @@ Opciones de verify:
        outputs: 60 verified of 60 recorded (sha256)
    OK  case SAMPLE-1: 14 case-log entries, 5 registered items, 6 runs verified: case
        outputs: 317 verified of 317 recorded by the runs' audit logs
+       final case-log entry: #14 9f2c…
+       note: a case whose logs were all rewritten, or cut at the end with their run folders, cannot be told from an original: compare the final hash with a copy kept elsewhere
    ```
 
 3. Añada `--tsa-ca <TSA roots.pem>` a `verify-log` para comprobar también la cadena de certificados de la TSA, y
@@ -389,7 +391,10 @@ Opciones de verify:
 **Cómo leer el resultado:** `OK` (código de salida 0) significa que ninguna entrada fue editada, borrada o
 reordenada, que el log sigue llegando a la entrada que registró el registro del caso (la línea `truncation` dice qué entradas están ancladas), y que cada salida registrada conserva su hash.
 `verify-case` es la misma comprobación que tienen todas las herramientas Rakvor; `verify` (Tarea 4) añade el informe,
-los hallazgos por elemento y la verificación cruzada. `BROKEN` (código de salida 3) lista un problema por línea. El
+los hallazgos por elemento y la verificación cruzada. También es un problema una carpeta de ejecución que el log del caso no anuncia, o una ejecución terminada
+cuyo final falta allí. Los elementos registrados en una ruta de red se nombran, no se abren, salvo que añada
+`--allow-network-paths`: esa ruta la escribió quien creó el caso. Añada
+`--tsa-ca <archivo de CA>` para comprobar también quién emitió los sellos de tiempo; sin él, es una advertencia. `BROKEN` (código de salida 3) lista un problema por línea. El
 código de salida 1 significa que el log o el archivo `--tsa-ca` no se puede leer (`verify-log`), o que la carpeta no es
 una carpeta de caso (`verify-case`).
 

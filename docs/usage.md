@@ -166,6 +166,8 @@ Ten items: the case log, the four runs, the five evidence files. Exit code 0.
   registry's own digest is checked.
 - `--evidence-dir` tells the hub where the copies are now, when they are not at their registered path (looked up by
   file name). The sample needs it: its registry records the temporary folder the evidence had at intake.
+- A registered path on another computer or a device is not opened by itself, because whoever made the case wrote it.
+  Give its folder with `--evidence-dir` if you trust that location; without it the item is reported as missing, with this reason.
 - `--crosscheck auto` (default) asks each run's own installed, Rakvor-signed tool. `--tool-exe NAME=PATH` uses a
   specific executable whatever its signature (recorded as an override). `--crosscheck off` skips it.
 - `--lang all` writes HTML and PDF reports in English, Spanish and French; `--sign-cert` signs every PDF.
@@ -343,7 +345,7 @@ rv-hub verify --case-dir D:\cases\CASE-2026-014 --tsa-ca C:\certs\tsa-roots.pem
 rv-hub verify-log D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs --tsa-ca C:\certs\tsa-roots.pem
 ```
 
-`verify-case` checks the TSA signature too, never the chain.
+`verify-case` checks the TSA signature too, and the chain with `--tsa-ca`.
 
 ## 5. Verifying a log, the hub's own record, a case quickly
 
@@ -353,6 +355,11 @@ rv-hub verify-log "$env:LOCALAPPDATA\Rakvor\RV Hub\logs\<SESSION-ID>"   # a hub 
 rv-hub verify-case D:\cases\CASE-2026-014                               # quick, write-free case check
 python3 tests\verify_chain.py D:\cases\CASE-2026-014\runs\rv-hub\<RUN-ID>\logs   # independent check
 ```
+
+A path on a network share was written by whoever created the case, so no tool opens it by itself. `verify-case` names
+it and opens it only with `--allow-network-paths`. A run that takes its evidence from the registry stops and says
+which item it is: add that file, or its folder, to the inputs. `verify-log` without `--tsa-ca` prints `truncation not
+excluded`, because anyone can make a timestamp.
 
 `verify-log` on a run in a case also prints the truncation line, e.g.
 `truncation: the final entry #47 is anchored by the case log (run_finished)`. On a session log it says

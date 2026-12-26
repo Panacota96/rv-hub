@@ -208,3 +208,10 @@ flowchart LR
 Colombian practice (Ley 906 de 2004, Fiscalía custody manual) and French practice (Code de procédure pénale, arts.
 156 ff.) both expect the method to be documented and integrity preserved; the session log, the verification run
 folder and the tools' own run folders together are that documentation.
+
+## Trust in timestamps
+
+A timestamp anchors entries only with `--tsa-ca <CA bundle>` (`verify-log` and `verify-case`): anyone can make a token
+with a certificate of their own, so without a trusted list the output says `truncation not excluded`. A token whose
+signature does not verify when it arrives is not kept; the timestamp stays pending. Only RSA signatures are supported:
+with an authority that signs otherwise it stays pending every time.

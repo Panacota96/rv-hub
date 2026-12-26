@@ -893,7 +893,7 @@ impl HubState {
         if dir.is_file() {
             return refuse(self, "create_err_file");
         }
-        if dir.join(rv_hub_core::case::CASE_FILE).is_file() {
+        if std::fs::symlink_metadata(dir.join(rv_hub_core::case::CASE_FILE)).is_ok() {
             return refuse(self, "create_err_is_case");
         }
         if dir.is_dir()

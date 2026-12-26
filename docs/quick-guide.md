@@ -368,6 +368,8 @@ Verify options:
        outputs: 60 verified of 60 recorded (sha256)
    OK  case SAMPLE-1: 14 case-log entries, 5 registered items, 6 runs verified: case
        outputs: 317 verified of 317 recorded by the runs' audit logs
+       final case-log entry: #14 9f2c…
+       note: a case whose logs were all rewritten, or cut at the end with their run folders, cannot be told from an original: compare the final hash with a copy kept elsewhere
    ```
 
 3. Add `--tsa-ca <TSA roots.pem>` to `verify-log` to check the TSA certificate chain too, and `--rehash` to
@@ -377,7 +379,10 @@ Verify options:
 
 **How to read the result:** `OK` (exit code 0) means that no entry was edited, deleted or re-ordered, that the log
 still reaches the entry the case log recorded (the `truncation` line says which entries are anchored), and that every recorded output still has its digest. `verify-case` is the same
-check every Rakvor tool has; `verify` (Task 4) adds the report, the per-item findings and the cross-check. `BROKEN`
+check every Rakvor tool has; `verify` (Task 4) adds the report, the per-item findings and the cross-check. A run folder that the case log does not announce, or a finished run whose end
+is missing there, is a problem too. Items registered on a network path are named, not opened, unless you add
+`--allow-network-paths`: whoever made the case wrote that path. Add
+`--tsa-ca <CA bundle>` to check who issued the timestamps too; without it, that is a warning. `BROKEN`
 (exit code 3) lists one problem per line. Exit code 1 means that the log or the `--tsa-ca` file cannot be read
 (`verify-log`), or that the folder is not a case folder (`verify-case`).
 
