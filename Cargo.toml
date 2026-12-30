@@ -32,7 +32,7 @@ clap = { version = "4.6", features = ["derive", "wrap_help", "env"] }
 indicatif = "0.18"
 ctrlc = "3.5"
 # Certificate password prompt without echo.
-rpassword = "7.4"
+rpassword = "8.0"
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "links", "wgpu", "x11", "wayland"] }
 rfd = "0.17"
 # Trust: RFC 3161 timestamps + PDF signatures (RustCrypto, pure Rust; versions aligned on der 0.7)
