@@ -43,6 +43,68 @@ flowchart TB
     RUN -- "reads; writes only runs/rv-hub/ + 2 case-log entries" --> CASE
 ```
 
+## Follow a case across repositories
+
+Start with the question the examiner needs to answer. Each executable owns its analysis and writes
+its own run records. The [case folder](case-folder.md) lets another tool refer to those records.
+The arrows below show a possible investigation. You can choose only the relevant tools.
+
+```mermaid
+flowchart LR
+    T[Triage package and logs] --> H[HashInv intake]
+    F[Existing files] --> H
+    H --> C[Case records and evidence registry]
+    C --> S[Selected specialist]
+    S --> R[Run records and outputs]
+    R --> L[Timeline]
+    R --> D[Report]
+    R --> V[Hub verification]
+```
+
+| Question | Where to start | What to keep separate |
+| --- | --- | --- |
+| Was the requested material fully collected? | [rv-triage](https://github.com/Panacota96/rv-triage/blob/main/docs/architecture.md) | A readable prefix and a complete file |
+| Can we relate this file to a collection? | [rv-hashinv](https://github.com/Panacota96/rv-hashinv/blob/main/docs/architecture.md) | A new digest and an acquisition record |
+| Which device does the container name? | [rv-avauth](https://github.com/Panacota96/rv-avauth/blob/main/docs/architecture.md) | Device metadata and recording origin |
+| Which bytes did the image parser see? | [rv-imgauth](https://github.com/Panacota96/rv-imgauth/blob/main/docs/architecture.md) | Image characteristics and file continuity |
+| Which revisions can be recovered? | [rv-pdfauth](https://github.com/Panacota96/rv-pdfauth/blob/main/docs/architecture.md) | A revision boundary and the intent of an edit |
+| Could the input be decoded? | [rv-certcheck](https://github.com/Panacota96/rv-certcheck/blob/main/docs/architecture.md) | Decoding and trust validation |
+| Does a signature have a usable key? | [rv-mailauth](https://github.com/Panacota96/rv-mailauth/blob/main/docs/architecture.md) | Domain alignment and signature verification |
+| Which calendar order did the export use? | [rv-rsmf](https://github.com/Panacota96/rv-rsmf/blob/main/docs/architecture.md) | Date order and time zone |
+| Can we place two events in order? | [rv-timeline](https://github.com/Panacota96/rv-timeline/blob/main/docs/architecture.md) | A displayed clock value and an anchored instant |
+| Can the report quote this source? | [rv-report](https://github.com/Panacota96/rv-report/blob/main/docs/architecture.md) | An intact record and a justified conclusion |
+
+### Worked handoff
+
+A collector saves four bytes before a read error. Triage records `PARTIAL_READ`. HashInv can later
+match all four bytes against the collection log. Both observations are consistent. The comparison
+covers the saved prefix. A report should preserve the incomplete acquisition and identify the run
+that recorded it. If only the package arrives, the missing log also prevents that comparison.
+
+To investigate this example, follow the first two walkthroughs above, then inspect
+[Hub's run checks](../src/core/src/checks.rs). The fixtures exercise separate decisions.
+A full integration check would pass one package through the tools and compare the resulting records.
+
+## Developer walkthrough
+
+[Core API](../src/core/src/lib.rs) · [Reading run records](theory.md#how-to-interpret-a-run-record)
+
+**Can a run log be intact with a pending timestamp?**
+
+Chain consistency, log format recognition and external time evidence answer separate questions. Preserve the individual results when displaying a summary.
+
+Read [B5 Case-log, run-log and review-log checks](theory.md#b5-case-log-run-log-and-review-log-checks) and inspect [checks.rs](../src/core/src/checks.rs).
+Before running the test, predict which result the caller should surface and which conclusion would
+require more evidence. From the repository root, after [setting up the build](development.md), run
+
+```sh
+cargo test --locked -p rv-hub-core --lib review_log_unknown_log_and_pending_timestamp
+```
+
+Expect one matching test to pass. A run with zero matching tests leaves this example unchecked.
+
+The fixture produces `TIMESTAMP_PENDING`, `UNKNOWN_LOG_FORMAT` and `RUN_LOG_INTACT` together. The intact chain alone cannot establish an external time.
+
 ## Frozen public API (`rv_hub_core`)
 
 The CLI and GUI stages code against these modules and types only.

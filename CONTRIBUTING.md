@@ -1,5 +1,7 @@
 # Contributing to RV Hub
 
+Trace [RUN_LOG_BROKEN](src/core/src/checks.rs) from the decision to its message in [the reports guide](docs/reports.md). See [development and testing](docs/development.md) for the build and walkthrough. Register severity in the `CODES` table in [findings.rs](src/core/src/findings.rs).
+
 Thank you for helping. This is a forensic tool: results may be presented in court, so every change
 must keep results **correct, reproducible and explainable**.
 
@@ -53,10 +55,10 @@ python tests/verify_chain.py <some run>/logs/<RUN-ID>             # optional cro
 ```mermaid
 sequenceDiagram
     participant Dev
-    participant analyzer as core/checks.rs
+    participant analyzer as src/core/src/checks.rs
     participant i18n as i18n/*.json
     participant tests
-    Dev->>analyzer: emit Finding::new("CODE", severity).with(params)
+    Dev->>analyzer: emit Finding::of("CODE").with("key", value)
     Dev->>i18n: title / shows / does_not_prove in en, es, fr
     Dev->>tests: unit test in analyzer + CLI test if exit code changes
     Dev->>Dev: CHANGELOG via commit message, docs/reports.md table
