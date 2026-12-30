@@ -397,6 +397,7 @@
     "start": "Lancer la vérification",
     "cancel": "Annuler",
     "cancelling": "Annulation : fin du fichier en cours, puis écriture des rapports partiels…",
+    "closing": "Fermeture : la fenêtre se ferme quand le journal d'audit est complet…",
     "files": "éléments",
     "elapsed": "Temps écoulé",
     "remaining": "Temps restant (estimation)",

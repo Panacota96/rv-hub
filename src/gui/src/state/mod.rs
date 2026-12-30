@@ -155,6 +155,7 @@ pub struct HubState {
     /// The install confirmation dialog is open.
     pub pending_install: Option<PendingInstall>,
     pub notice: Option<Notice>,
+    pub session_error: Option<String>,
     /// The hub session log (None when no folder could hold it: launching is then refused).
     pub session: Option<Session>,
     /// Every audited `ui_*` action of this window, in order (also in the session log when there is one).
@@ -208,6 +209,7 @@ impl HubState {
             pending: None,
             pending_install: None,
             notice: None,
+            session_error: None,
             session,
             audit_trail: vec![],
             verify_flushed: 0,
@@ -242,6 +244,7 @@ impl HubState {
         if let Some(s) = self.session.as_mut()
             && let Err(e) = s.record(action, details.clone())
         {
+            self.session_error = Some(e.clone());
             self.notice = Some(Notice {
                 tone: Tone::Red,
                 text: e,
@@ -262,11 +265,15 @@ impl HubState {
         if let Some(o) = details.as_object_mut() {
             o.insert("at_utc".into(), json!(rv_hub_core::time::utc_now()));
         }
-        let s = self
+        let result = self
             .session
             .as_mut()
-            .ok_or_else(|| "no hub session log".to_string())?;
-        s.record(action, details.clone())?;
+            .ok_or_else(|| "no hub session log".to_string())
+            .and_then(|s| s.record(action, details.clone()));
+        if let Err(e) = result {
+            self.session_error = Some(e.clone());
+            return Err(e);
+        }
         self.audit_trail.push((action.to_string(), details));
         Ok(())
     }
@@ -1276,7 +1283,7 @@ pub mod testing {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::testing::fake_tool;
     use super::*;
     use rv_hub_core::signature::StaticVerifier;
@@ -1304,7 +1311,7 @@ mod tests {
         }
     }
 
-    fn sample_case(root: &Path) -> PathBuf {
+    pub(crate) fn sample_case(root: &Path) -> PathBuf {
         let case = root.join("case");
         copy_dir(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample/case"),

@@ -143,6 +143,12 @@ signing certificate path is applied (and recorded once) when you leave the field
 spaces can be typed as it is.
 
 **Start verification** shows progress, the elapsed time (always moving), the estimated time remaining and **Cancel**.
+Closing the window during a verification also requests cancellation. The window stays until the partial reports and
+the audit log are complete (a pending timestamp request can take up to 15 seconds, and a file on a storage device
+that does not answer, longer). If the verification itself fails or the case log cannot be completed, the error is
+shown and you close the window again.
+Cancellation does not interrupt a cross-check. The hub waits up to 120 seconds for the current tool's `verify-log`.
+An installation still being checked when the window starts closing stops before its installer starts.
 The results table has one row per item — the case log, each run, each re-hashed evidence file — with its verdict
 (ok, attention, problem) and its findings by name (the code is in the tooltip). Above it, one line says the worst
 verdict and names the items that have it, followed by the findings by severity, the timestamp state and the folder
@@ -170,6 +176,7 @@ verification run's own audit log, as in every Rakvor tool.
 | Set the evidence folder in the Case tab | `ui_case_evidence_dir_changed` (and `ui_evidence_dir_changed` in the next verification run) |
 | Change a Verify option | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Start / cancel a verification | `ui_verify_started` (+ `ui_start_clicked` in the run), `ui_cancel_clicked`; `verify_interrupted` when the verification stops without a result |
+| Close the window during a verification | `ui_window_close_requested` once in the session log. In the run, `run_cancelled` if cancellation is detected while processing items, then `run_finished` |
 | Open the report / the run folder | `ui_report_opened`, `ui_run_folder_opened` |
 | Install or update a tool, update the hub | `ui_install_clicked` (the dialog opens), `ui_install_confirmed` or `ui_install_cancelled`, `ui_release_check_retried` (**Retry**), then the core's `install_*` steps (URL, size, SHA-256, checksum match, signature, pid, exit code, cleanup); `install_handed_over`, `hub_closing_for_update`; `install_left_running` when the window closes during a tool's installer; `install_interrupted` when the outcome of an install is unknown |
 
