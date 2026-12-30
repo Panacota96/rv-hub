@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 // Rakvor palette
@@ -74,6 +75,9 @@ pub struct HubApp {
     rx: Option<Receiver<Msg>>,
     /// `RunFinished`, held back until the worker's result arrives: the window stays locked until then.
     final_event: Option<Event>,
+    worker: Option<JoinHandle<()>>,
+    closing: Option<crate::state::Notice>,
+    run_error: bool,
     discover_rx: Option<Receiver<Vec<ToolInfo>>>,
     cancel: Arc<AtomicBool>,
     started: Option<Instant>,
@@ -162,6 +166,9 @@ impl HubApp {
             spawner,
             rx: None,
             final_event: None,
+            worker: None,
+            closing: None,
+            run_error: false,
             discover_rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             started: None,
@@ -335,7 +342,7 @@ impl HubApp {
     /// signature, then the interactive installer (rv_hub_core::install). Each step is sent back for the session log.
     /// Called only from the install confirmation dialog, after `ui_install_confirmed` was written.
     fn start_install(&mut self, ctx: &egui::Context, tool: String, version: String) {
-        if self.installing.is_some() || self.release_off {
+        if self.closing.is_some() || self.installing.is_some() || self.release_off {
             return;
         }
         if self.state.session.is_none() {
@@ -417,29 +424,34 @@ impl HubApp {
         for m in msgs {
             match m {
                 InstallMsg::Log(a, d, reply) => {
-                    let r = self.state.record_step(&a, d);
+                    let mut r = self.state.record_step(&a, d);
                     if let Err(e) = &r {
                         let text = e.clone();
                         self.state.warn(text);
+                    } else if self.closing.is_some() && a == "install_signature_checked" {
+                        // Last step before install::start. Still record the worker's outcome.
+                        r = Err("window closing before installer launch".into());
                     }
                     let _ = reply.send(r);
                 }
                 InstallMsg::HubInstallerStarted(p) => {
                     // Checked again: a verification may have started while the installer was downloaded.
-                    let blocked = self.state.hub_update_blocked();
+                    let exits = self.closing.is_some() || self.state.hub_update_blocked().is_none();
                     let version = self.installing.clone().unwrap_or_default().1;
                     let _ = self.state.record_step(
                         "install_handed_over",
-                        rv_hub_core::install::handed_over(&p, blocked.is_none()),
+                        rv_hub_core::install::handed_over(&p, exits),
                     );
                     self.installing = None;
                     self.install_rx = None;
-                    if blocked.is_none() {
+                    if exits {
                         self.state.audit(
                             "hub_closing_for_update",
                             serde_json::json!({"version": version}),
                         );
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        if self.closing.is_none() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
                     } else {
                         self.state.notice = Some(crate::state::Notice {
                             tone: Tone::Amber,
@@ -518,6 +530,7 @@ impl HubApp {
     }
 
     fn start_verify(&mut self, ctx: &egui::Context) {
+        self.state.session_error = None;
         self.commit_verify_case_entry();
         // A bad evidence folder blocks the start only when the re-hash uses it: with the re-hash off
         // the field is disabled and the run never reads it (Codex review on #73).
@@ -537,12 +550,15 @@ impl HubApp {
         self.state.notice = None;
         self.state.verify_started();
         self.cancel.store(false, Ordering::SeqCst);
+        self.closing = None;
+        self.run_error = false;
+        self.final_event = None;
         self.started = Some(Instant::now());
         let (tx, rx) = channel();
         self.rx = Some(rx);
         let cancel = self.cancel.clone();
         let repaint = ctx.clone();
-        std::thread::spawn(move || {
+        self.worker = Some(std::thread::spawn(move || {
             let tx2 = tx.clone();
             let r2 = repaint.clone();
             let mut sink = move |e: &Event| {
@@ -552,7 +568,48 @@ impl HubApp {
             let result = rv_hub_core::run(&cfg, &mut sink, &cancel);
             let _ = tx.send(Msg::Done(Box::new(result)));
             repaint.request_repaint();
-        });
+        }));
+    }
+
+    fn handle_close(&mut self, ctx: &egui::Context) {
+        if self.rx.is_some() && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.cancel.store(true, Ordering::SeqCst);
+            if self.closing.is_none() {
+                self.state
+                    .audit("ui_window_close_requested", serde_json::json!({}));
+                self.closing = Some(crate::state::Notice {
+                    tone: Tone::Amber,
+                    text: self.state.tr("closing"),
+                });
+            }
+        }
+        if self.closing.is_none() {
+            return;
+        }
+        // Service the installer even when minimized, before deciding whether to exit.
+        self.poll_install(ctx);
+        self.drain();
+        if self.rx.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+            return;
+        }
+        if let Some(text) = self.state.session_error.take() {
+            self.state.notice = Some(crate::state::Notice {
+                tone: Tone::Red,
+                text,
+            });
+            self.run_error = true;
+        }
+        if self.run_error || matches!(self.state.verify.phase, Phase::Failed(_)) {
+            self.closing = None;
+            self.state.set_tab(Tab::Verify);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        } else {
+            // `closing` stays set: no installer may start before the window is gone.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
 
     fn drain(&mut self) {
@@ -586,6 +643,7 @@ impl HubApp {
             match m {
                 Msg::Event(e @ Event::RunFinished { .. }) => self.final_event = Some(e),
                 Msg::Event(e) => {
+                    self.run_error |= matches!(&e, Event::Error { path: None, .. });
                     if let Event::Timestamp { status, reason, .. } = &e
                         && status != "ok"
                     {
@@ -795,6 +853,9 @@ impl HubApp {
         });
         if note_below {
             ui.add(egui::Label::new(egui::RichText::new(&note).weak()).wrap());
+        }
+        if let Some(n) = &self.closing {
+            ui.colored_label(tone_color(n.tone), &n.text);
         }
         if let Some(n) = self.state.notice.clone() {
             // The text wraps in the width left by the dismiss button, so a long notice never widens the window
@@ -2331,8 +2392,10 @@ impl HubApp {
         self.release_off = rv_hub_core::update::disabled();
         self.help.set_lang(&self.state.ui_lang);
         self.poll_discovery(&ctx);
-        self.poll_install(&ctx);
-        self.drain();
+        if self.closing.is_none() {
+            self.poll_install(&ctx);
+            self.drain();
+        }
         self.take_dropped_case(&ctx);
         self.state.sync_verify_audit();
         // The case view is re-read when the window regains the focus (a tool may have added a run).
@@ -2440,13 +2503,22 @@ fn open_path(p: &Path) {
 }
 
 impl eframe::App for HubApp {
+    // Also called while minimized, when the window is not drawn.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_close(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
     }
 
-    /// The window closes while a tool's installer runs: say so in the session log (its exit code will not be
-    /// recorded, and its download folder is deleted by a later install).
     fn on_exit(&mut self) {
+        self.cancel.store(true, Ordering::SeqCst);
+        // Verification uses an unbounded channel. An installer may be waiting for a reply from this window.
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+        self.drain();
         if let Some((tool, version)) = self.installing.take() {
             let _ = self.state.record_step(
                 "install_left_running",
@@ -2589,6 +2661,28 @@ mod tests {
     }
 
     #[test]
+    fn closing_refuses_only_the_step_before_installer_launch() {
+        let d = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let (mut a, _run) = running(d.path());
+        let (tx, rx) = channel();
+        a.install_rx = Some(rx);
+        let step = |a: &mut HubApp, action: &str| {
+            let (reply, answer) = channel();
+            tx.send(InstallMsg::Log(action.into(), serde_json::json!({}), reply))
+                .unwrap();
+            a.poll_install(&ctx);
+            assert_eq!(a.state.audited_actions().last(), Some(&action));
+            answer.try_recv().unwrap()
+        };
+        assert!(step(&mut a, "install_signature_checked").is_ok());
+        assert_eq!(pass(&mut a, &ctx, true, true), (true, false));
+        assert!(step(&mut a, "install_signature_checked").is_err());
+        assert!(step(&mut a, "install_failed").is_ok());
+        assert!(step(&mut a, "install_launched").is_ok());
+    }
+
+    #[test]
     fn results_sent_before_the_worker_ends_are_kept() {
         let d = tempfile::tempdir().unwrap();
         let ctx = egui::Context::default();
@@ -2602,6 +2696,11 @@ mod tests {
         a.poll_discovery(&ctx);
         a.poll_discovery(&ctx);
         assert!(!a.state.discovering);
+
+        a.state.verify_started();
+        let (_run, run_rx) = channel();
+        a.rx = Some(run_rx);
+        assert_eq!(pass(&mut a, &ctx, true, true), (true, false));
 
         // RV Hub's own update: its worker ends on purpose once the installer is running.
         let (tx, rx) = channel();
@@ -2620,13 +2719,20 @@ mod tests {
         )))
         .unwrap();
         drop(tx);
-        a.poll_install(&ctx);
+        assert_eq!(pass(&mut a, &ctx, false, true), (false, false));
         a.poll_install(&ctx);
         assert!(a.install_rx.is_none() && a.installing.is_none());
-        assert!(a.state.notice.as_ref().is_none_or(|n| n.tone != Tone::Red));
+        assert!(a.state.notice.is_none());
+        let (_, details) = a
+            .state
+            .audit_trail
+            .iter()
+            .find(|(action, _)| action == "install_handed_over")
+            .unwrap();
+        assert_eq!(details["hub_exits"], true);
 
         let log = a.state.audited_actions();
-        assert!(log.contains(&"install_handed_over"));
+        assert!(log.contains(&"hub_closing_for_update"));
         assert!(
             !log.iter()
                 .any(|x| x.ends_with("_interrupted") || *x == "discovery_failed")
@@ -2641,6 +2747,371 @@ mod tests {
             Box::new(StaticVerifier::always(SignatureStatus::Unsigned)),
             Box::new(DetachedSpawner),
         )
+    }
+
+    const CLOSE_CHILD: &str = "RV_HUB_TEST_CLOSE_CHILD";
+
+    fn sample_app(root: &Path) -> HubApp {
+        let case = crate::state::tests::sample_case(root);
+        let mut a = app(root);
+        a.state.set_tab(Tab::Verify);
+        a.state.verify.set_case_dir(&case.display().to_string());
+        a.state.verify.set_crosscheck(false);
+        a.state.verify.set_timestamp(false, "");
+        a.sync_entries();
+        a
+    }
+
+    // Hold the real run before its first item, even on a machine that checks the sample in a moment.
+    fn verification_at_first_item(root: &Path, wait: Option<Receiver<()>>) -> HubApp {
+        let mut a = sample_app(root);
+        let cfg = a.state.verify_config().unwrap();
+        a.state.verify_started();
+        let (tx, rx) = channel();
+        a.rx = Some(rx);
+        let cancel = a.cancel.clone();
+        let (started, ready) = channel();
+        a.worker = Some(std::thread::spawn(move || {
+            let mut sink = |e: &Event| {
+                tx.send(Msg::Event(e.clone())).unwrap();
+                if matches!(e, Event::RunStarted { .. }) {
+                    started.send(()).unwrap();
+                    if let Some(wait) = &wait {
+                        wait.recv_timeout(Duration::from_secs(120)).unwrap();
+                    }
+                    while !cancel.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                }
+            };
+            let result = rv_hub_core::run(&cfg, &mut sink, &cancel);
+            tx.send(Msg::Done(Box::new(result))).unwrap();
+        }));
+        ready.recv_timeout(Duration::from_secs(120)).unwrap();
+        a
+    }
+
+    fn audit_after_close(test: &str) -> Vec<String> {
+        let d = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("app::tests::{test}"), "--nocapture"])
+            .env(CLOSE_CHILD, d.path())
+            .env("NO_PROXY", "127.0.0.1")
+            .env_remove("HTTP_PROXY")
+            .env_remove("ALL_PROXY")
+            .env_remove("http_proxy")
+            .env_remove("all_proxy")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("https_proxy")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let run = std::fs::read_dir(d.path().join("case/runs/rv-hub"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        let audit = run.path().join("logs/audit.jsonl");
+        rv_hub_core::audit::verify(&audit).unwrap();
+        std::fs::read_to_string(audit)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let entry: serde_json::Value = serde_json::from_str(line).unwrap();
+                entry["action"].as_str().unwrap().to_string()
+            })
+            .collect()
+    }
+
+    fn close_child(timestamp: bool) {
+        let Some(root) = std::env::var_os(CLOSE_CHILD) else {
+            return;
+        };
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(120));
+            std::process::exit(2);
+        });
+        let root = Path::new(&root);
+        let mut a = if timestamp {
+            let tsa = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut a = sample_app(root);
+            let url = format!("http://{}", tsa.local_addr().unwrap());
+            a.state.verify.set_timestamp(true, &url);
+            a.start_verify(&egui::Context::default());
+            assert!(a.state.verify.is_running());
+            let (request, _) = tsa.accept().unwrap();
+            let cancel = a.cancel.clone();
+            std::thread::spawn(move || {
+                while !cancel.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                drop(request);
+            });
+            a
+        } else {
+            verification_at_first_item(root, None)
+        };
+        eframe::App::on_exit(&mut a);
+        assert!(a.rx.is_none() && a.state.verify.outcome.is_some());
+        std::process::exit(0)
+    }
+
+    #[test]
+    fn closing_during_verification_ends_the_audit_log() {
+        close_child(false);
+        let log = audit_after_close("closing_during_verification_ends_the_audit_log");
+        assert!(log.iter().any(|a| a == "run_cancelled"), "{log:?}");
+        assert_eq!(log.last().unwrap(), "run_finished", "{log:?}");
+    }
+
+    #[test]
+    fn closing_during_the_timestamp_request_ends_the_audit_log() {
+        close_child(true);
+        let log = audit_after_close("closing_during_the_timestamp_request_ends_the_audit_log");
+        assert!(log.iter().any(|a| a == "timestamp_pending"), "{log:?}");
+        assert_eq!(log.last().unwrap(), "run_finished", "{log:?}");
+    }
+
+    #[test]
+    fn partial_verification_results_do_not_hold_the_window() {
+        let d = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let (finish, wait) = channel();
+        let mut a = verification_at_first_item(d.path(), Some(wait));
+        assert_eq!(pass(&mut a, &ctx, true, true), (true, false));
+        finish.send(()).unwrap();
+        a.worker.take().unwrap().join().unwrap();
+        assert_eq!(pass(&mut a, &ctx, false, true), (false, true));
+        assert_eq!(a.state.verify.phase, Phase::Cancelled);
+        assert!(a.state.verify.outcome.is_some());
+    }
+
+    fn commands(
+        a: &mut HubApp,
+        ctx: &egui::Context,
+        close: bool,
+        minimized: bool,
+    ) -> Vec<egui::ViewportCommand> {
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut raw = egui::RawInput::default();
+        if close {
+            let root = raw.viewports.entry(egui::ViewportId::ROOT).or_default();
+            root.events.push(egui::ViewportEvent::Close);
+        }
+        if minimized {
+            let mut out = ctx.run_logic(&raw, |ctx| eframe::App::logic(a, ctx, &mut frame));
+            out.viewport_commands.remove(&egui::ViewportId::ROOT)
+        } else {
+            let mut out = ctx.run_ui(raw, |ui| {
+                eframe::App::logic(a, ui.ctx(), &mut frame);
+                eframe::App::ui(a, ui, &mut frame);
+            });
+            out.textures_delta.clear();
+            out.viewport_output
+                .remove(&egui::ViewportId::ROOT)
+                .map(|v| v.commands)
+        }
+        .unwrap_or_default()
+    }
+
+    fn pass(a: &mut HubApp, ctx: &egui::Context, close: bool, minimized: bool) -> (bool, bool) {
+        let asked = commands(a, ctx, close, minimized);
+        (
+            asked.contains(&egui::ViewportCommand::CancelClose),
+            asked.contains(&egui::ViewportCommand::Close),
+        )
+    }
+
+    fn running(root: &Path) -> (HubApp, std::sync::mpsc::Sender<Msg>) {
+        let mut a = app(root);
+        a.state.set_tab(Tab::Verify);
+        a.state.verify_started();
+        let (tx, rx) = channel();
+        a.rx = Some(rx);
+        (a, tx)
+    }
+
+    fn send_finished(tx: &std::sync::mpsc::Sender<Msg>) {
+        tx.send(Msg::Event(Event::RunFinished {
+            items: 0,
+            bytes: 0,
+            errors: 0,
+            elapsed_ms: 1,
+            high: 0,
+            medium: 0,
+            low: 0,
+            info: 0,
+            report_dir: "out/reports/R".into(),
+            log_dir: "out/logs/R".into(),
+            cancelled: false,
+        }))
+        .unwrap();
+    }
+
+    #[test]
+    fn starting_verification_resets_error_and_cancel() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = sample_app(d.path());
+        a.run_error = true;
+        a.cancel.store(true, Ordering::SeqCst);
+        a.start_verify(&egui::Context::default());
+        assert!(!a.run_error);
+        assert!(!a.cancel.load(Ordering::SeqCst));
+        eframe::App::on_exit(&mut a);
+    }
+
+    #[test]
+    fn session_log_error_holds_the_window_once() {
+        let d = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let (mut a, tx) = running(d.path());
+        a.state.session = None;
+        let error = a
+            .state
+            .record_step("install_launched", serde_json::json!({}))
+            .unwrap_err();
+        assert_eq!(pass(&mut a, &ctx, true, true), (true, false));
+        send_finished(&tx);
+        tx.send(Msg::Done(Box::new(Ok(RunSummary::default()))))
+            .unwrap();
+        assert_eq!(pass(&mut a, &ctx, false, true), (false, false));
+        let notice = a.state.notice.as_ref().unwrap();
+        assert_eq!(notice.tone, Tone::Red);
+        assert_eq!(notice.text, error);
+        assert_eq!(pass(&mut a, &ctx, true, true), (false, false));
+    }
+
+    #[test]
+    fn closing_waits_for_the_verification_even_when_minimized() {
+        for minimized in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let ctx = egui::Context::default();
+            let (mut a, tx) = running(d.path());
+            a.state.notice = Some(crate::state::Notice {
+                tone: Tone::Red,
+                text: "earlier error".into(),
+            });
+            assert_eq!(pass(&mut a, &ctx, false, minimized), (false, false));
+            assert!(!a.cancel.load(Ordering::SeqCst));
+            assert_eq!(pass(&mut a, &ctx, true, minimized), (true, false));
+            assert!(a.cancel.load(Ordering::SeqCst));
+            assert_eq!(a.closing.as_ref().unwrap().text, a.state.tr("closing"));
+            assert_eq!(pass(&mut a, &ctx, true, minimized), (true, false));
+            assert_eq!(pass(&mut a, &ctx, false, minimized), (false, false));
+            assert_eq!(pass(&mut a, &ctx, false, minimized), (false, false));
+            assert!(ctx.has_requested_repaint());
+            assert_eq!(
+                a.state
+                    .audited_actions()
+                    .into_iter()
+                    .filter(|s| *s == "ui_window_close_requested")
+                    .count(),
+                1
+            );
+            tx.send(Msg::Event(Event::Error {
+                path: Some("item".into()),
+                message: "unreadable item".into(),
+            }))
+            .unwrap();
+            send_finished(&tx);
+            tx.send(Msg::Done(Box::new(Ok(RunSummary::default()))))
+                .unwrap();
+            assert_eq!(pass(&mut a, &ctx, false, minimized), (false, true));
+            assert_eq!(a.state.notice.as_ref().unwrap().text, "earlier error");
+            assert!(a.closing.is_some());
+            assert_eq!(pass(&mut a, &ctx, true, minimized), (false, true));
+        }
+    }
+
+    #[test]
+    fn a_problem_while_closing_is_shown_before_the_window_goes() {
+        use rv_hub_core::case::{CaseError, CaseErrorKind};
+
+        for problem in ["failure", "panic", "case log"] {
+            let d = tempfile::tempdir().unwrap();
+            let ctx = egui::Context::default();
+            let (mut a, tx) = running(d.path());
+            a.state.set_tab(Tab::Tools);
+            assert_eq!(pass(&mut a, &ctx, true, true), (true, false));
+            match problem {
+                "failure" => tx
+                    .send(Msg::Done(Box::new(Err(CaseError::new(
+                        CaseErrorKind::Io,
+                        "disk full",
+                    )))))
+                    .unwrap(),
+                "panic" => {
+                    let worker = std::thread::spawn(move || {
+                        let _tx = tx;
+                        panic!("expected by this test");
+                    });
+                    assert!(worker.join().is_err());
+                }
+                _ => {
+                    send_finished(&tx);
+                    tx.send(Msg::Event(Event::Error {
+                        path: None,
+                        message: "case log: run_finished not recorded".into(),
+                    }))
+                    .unwrap();
+                    tx.send(Msg::Done(Box::new(Ok(RunSummary::default()))))
+                        .unwrap();
+                }
+            }
+            let asked = commands(&mut a, &ctx, false, true);
+            assert!(asked.contains(&egui::ViewportCommand::Minimized(false)));
+            assert!(asked.contains(&egui::ViewportCommand::Focus));
+            assert!(!asked.contains(&egui::ViewportCommand::Close));
+            assert!(a.closing.is_none() && a.state.tab == Tab::Verify);
+            match problem {
+                "failure" => assert_eq!(a.state.verify.phase, Phase::Failed("disk full".into())),
+                "panic" => assert_eq!(
+                    a.state.verify.phase,
+                    Phase::Failed(a.state.tr("worker_interrupted"))
+                ),
+                _ => assert!(a.state.verify.warnings[0].contains("case log")),
+            }
+            assert_eq!(pass(&mut a, &ctx, true, false), (false, false));
+        }
+    }
+
+    #[test]
+    fn an_earlier_verification_does_not_hold_the_window() {
+        for failed in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let ctx = egui::Context::default();
+            let (mut a, tx) = running(d.path());
+            if !failed {
+                send_finished(&tx);
+                tx.send(Msg::Done(Box::new(Ok(RunSummary::default()))))
+                    .unwrap();
+            }
+            drop(tx);
+            assert_eq!(pass(&mut a, &ctx, false, false), (false, false));
+            assert_eq!(pass(&mut a, &ctx, true, false), (false, false));
+            assert!(!a.cancel.load(Ordering::SeqCst));
+        }
+    }
+
+    #[test]
+    fn exit_drains_verification_before_recording_an_install_left_running() {
+        let d = tempfile::tempdir().unwrap();
+        let (mut a, tx) = running(d.path());
+        a.worker = Some(std::thread::spawn(move || drop(tx)));
+        a.installing = Some(("rv-report".into(), "1.0".into()));
+        let (send, rx) = channel();
+        a.install_rx = Some(rx);
+        let (reply, answer) = channel();
+        send.send(InstallMsg::Log("step".into(), serde_json::json!({}), reply))
+            .unwrap();
+        eframe::App::on_exit(&mut a);
+        assert!(a.worker.is_none() && a.rx.is_none());
+        assert!(answer.try_recv().is_err());
+        assert!(
+            a.state
+                .audited_actions()
+                .ends_with(&["verify_interrupted", "install_left_running"])
+        );
     }
 
     #[test]

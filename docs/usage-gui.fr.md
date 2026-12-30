@@ -156,7 +156,14 @@ possession). Le chemin du certificat de signature est appliqué (et enregistré 
 ou appuyez sur Entrée : un chemin avec des espaces peut être saisi tel quel.
 
 **Lancer la vérification** affiche la progression, le temps écoulé (toujours en mouvement), le temps restant estimé et
-**Annuler**. Le tableau des résultats a une ligne par élément — le journal de l'affaire, chaque exécution, chaque
+**Annuler**. Fermer la fenêtre pendant une vérification demande aussi son annulation. La fenêtre reste ouverte
+jusqu'à ce que les rapports partiels et le journal d'audit soient complets (une demande d'horodatage en cours peut
+prendre jusqu'à 15 secondes, et un fichier sur un stockage qui ne répond pas, davantage). Si la vérification
+elle-même échoue ou si le journal de l'affaire ne peut pas être complété, l'erreur s'affiche et il faut refermer la fenêtre.
+L'annulation n'interrompt pas le contrôle croisé. Le hub attend jusqu'à 120 secondes que la commande `verify-log`
+de l'outil en cours se termine. Une installation encore en cours de contrôle quand la fermeture commence
+s'arrête avant le démarrage de son installateur.
+Le tableau des résultats a une ligne par élément — le journal de l'affaire, chaque exécution, chaque
 fichier de scellé recalculé — avec son résultat (ok, attention, problème) et ses constats par nom (le code
 est dans l'infobulle). Au-dessus, une ligne indique le pire résultat et nomme les éléments concernés, suivie des
 constats par gravité, de l'état de l'horodatage et du dossier des résultats. Une ligne verte signifie que ces contrôles
@@ -184,6 +191,7 @@ aussi dans le journal d'audit de l'exécution de vérification elle-même, comme
 | Régler le dossier des scellés dans l'onglet Dossier | `ui_case_evidence_dir_changed` (et `ui_evidence_dir_changed` dans la vérification suivante) |
 | Changer une option de Vérifier | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Lancer / annuler une vérification | `ui_verify_started` (+ `ui_start_clicked` dans l'exécution), `ui_cancel_clicked` ; `verify_interrupted` si la vérification s'arrête sans résultat |
+| Fermer la fenêtre pendant une vérification | `ui_window_close_requested` une seule fois dans le journal de session. Dans l'exécution, `run_cancelled` si l'annulation est détectée pendant le traitement des éléments, puis `run_finished` |
 | Ouvrir le rapport / le dossier de l'exécution | `ui_report_opened`, `ui_run_folder_opened` |
 | Installer ou mettre à jour un outil, mettre à jour le hub | `ui_install_clicked` (le dialogue s'ouvre), `ui_install_confirmed` ou `ui_install_cancelled`, `ui_release_check_retried` (**Réessayer**), puis les étapes `install_*` du cœur (URL, taille, SHA-256, correspondance de la somme, signature, pid, code de sortie, nettoyage) ; `install_handed_over`, `hub_closing_for_update` ; `install_left_running` quand la fenêtre se ferme pendant l'installateur d'un outil ; `install_interrupted` quand le résultat d'une installation est inconnu |
 

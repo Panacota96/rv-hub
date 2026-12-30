@@ -153,7 +153,14 @@ La ruta del certificado de firma se aplica (y se registra una vez) al salir del 
 ruta con espacios se puede escribir tal cual.
 
 **Iniciar verificación** muestra el progreso, el tiempo transcurrido (siempre en movimiento), el tiempo restante
-estimado y **Cancelar**. La tabla de resultados tiene una fila por elemento —el registro del caso, cada ejecución, cada
+estimado y **Cancelar**. Cerrar la ventana durante una verificación también solicita su cancelación. La ventana
+sigue abierta hasta completar los informes parciales y el registro de auditoría (una solicitud de sello de tiempo
+pendiente puede tardar hasta 15 segundos, y un archivo en un almacenamiento que no responde, más). Si la propia
+verificación falla o no se puede completar el registro del caso, se muestra el error y hay que cerrar la ventana otra vez.
+La cancelación no interrumpe la comprobación cruzada. Se espera hasta 120 segundos a que termine el comando
+`verify-log` de la herramienta actual. Si una instalación
+aún se está comprobando al empezar el cierre, se detiene antes de abrir su instalador.
+La tabla de resultados tiene una fila por elemento —el registro del caso, cada ejecución, cada
 archivo de evidencia recalculado— con su resultado (ok, atención, problema) y sus hallazgos por nombre (el código
 está en la ayuda emergente). Encima, una línea indica el peor resultado y nombra los elementos que lo tienen, seguida de
 los hallazgos por severidad, el estado del sello de tiempo y la carpeta de los resultados. Una línea verde significa
@@ -182,6 +189,7 @@ también al log de auditoría de la propia ejecución de verificación, como en 
 | Fijar la carpeta de evidencia en la pestaña Caso | `ui_case_evidence_dir_changed` (y `ui_evidence_dir_changed` en la siguiente ejecución de verificación) |
 | Cambiar una opción de Verificar | `ui_rehash_changed`, `ui_crosscheck_changed`, `ui_tsa_ca_changed`, `ui_hash_selection_changed`, … |
 | Iniciar / cancelar una verificación | `ui_verify_started` (+ `ui_start_clicked` en la ejecución), `ui_cancel_clicked`; `verify_interrupted` si la verificación se detiene sin resultado |
+| Cerrar la ventana durante una verificación | `ui_window_close_requested` una sola vez en el registro de sesión. En la ejecución, `run_cancelled` si se detecta la cancelación al procesar los elementos, y después `run_finished` |
 | Abrir el informe / la carpeta de la ejecución | `ui_report_opened`, `ui_run_folder_opened` |
 | Instalar o actualizar una herramienta, actualizar el hub | `ui_install_clicked` (se abre el diálogo), `ui_install_confirmed` o `ui_install_cancelled`, `ui_release_check_retried` (**Reintentar**), luego los pasos `install_*` del núcleo (URL, tamaño, SHA-256, coincidencia de la suma, firma, pid, código de salida, limpieza); `install_handed_over`, `hub_closing_for_update`; `install_left_running` cuando la ventana se cierra durante el instalador de una herramienta; `install_interrupted` cuando se desconoce el resultado de una instalación |
 

@@ -397,6 +397,7 @@
     "start": "Iniciar verificación",
     "cancel": "Cancelar",
     "cancelling": "Cancelando: se termina el archivo actual y se escriben informes parciales…",
+    "closing": "Cerrando: la ventana se cierra cuando el registro de auditoría esté completo…",
     "files": "elementos",
     "elapsed": "Tiempo transcurrido",
     "remaining": "Tiempo restante (estimado)",
